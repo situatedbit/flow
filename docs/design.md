@@ -1,0 +1,192 @@
+# Flow — design draft
+
+Status: approved. Implementation not started.
+
+## First build scope
+
+In scope: the tagging system, the derived view, and the naming commands that feed it.
+
+- `init`, `tag`, `untag`, `tags`, `tag --rename`, `tag --delete`
+- `rename` (normalize and index actions)
+- `sync`, `prune`, `doctor`
+- repository discovery and failure behaviour
+
+Deferred: `reference`, `suffix`, `scale`, `montage`, `print`, `grid`, `flipbook`, `order`, `reverse-scans`, and the current `prune` script.
+
+## Repository layout
+
+```
+<repository>/
+├── .flow/
+│   ├── config.json
+│   ├── tags.json
+│   └── view/            # default view root (derived)
+└── …images and directories…
+```
+
+`.flow/` is the repository marker. Nothing in `.flow/` is an image source.
+
+## Repository discovery
+
+1. `--repo PATH` if given.
+2. Otherwise walk up from the working directory:
+   - a directory containing `.flow/` is the repository;
+   - a file named `.flow-view` is an external view pointer; read it and use the repository it names.
+3. Otherwise fail:
+
+```
+Not in image repository. Create one with flow init.
+```
+
+Exit code 1. `flow init`, `flow help`, and `flow --version` are exempt.
+
+External view roots get a `.flow-view` file:
+
+```json
+{ "repository": "/absolute/path/to/repository" }
+```
+
+## `.flow/config.json`
+
+```json
+{
+  "version": 1,
+  "view": ".flow/view",
+  "recent_tag_count": 15,
+  "extensions": [
+    "cr2", "gif", "heic", "jpg", "jpeg",
+    "png", "psd", "raf", "tiff", "tif", "xcf", "webp"
+  ]
+}
+```
+
+- `view`: view root. Relative paths resolve against the repository root; absolute paths are allowed. Must not equal the repository root.
+- `recent_tag_count`: number of recently applied tags under `recent/`.
+- `extensions`: the image extensions discovery picks up, matched case-insensitively, without leading dots. `flow init` writes the default list shown above; editing the list changes what counts as an image.
+
+## `.flow/tags.json`
+
+```json
+{
+  "version": 1,
+  "tags": {
+    "abstract": {
+      "applied_at": null,
+      "images": []
+    },
+    "trees-maple": {
+      "applied_at": "2026-11-12T14:03:11Z",
+      "images": [
+        "2026-10-02-2343-some-note.jpg",
+        "trips/2026/2026-10-02-2343.jpg"
+      ]
+    }
+  }
+}
+```
+
+- Image entries are repository-relative paths with `/` separators, sorted.
+- `applied_at` is set when a tag gains a *new* image binding. Re-applying a tag an image already has does not change it. UTC, ISO 8601.
+- Empty tags are allowed and persist until `tag --delete`.
+- `tags.json` is CLI-owned; hand-editing is not a supported workflow, though `doctor` reports inconsistencies if it happens.
+- A tag rename preserves its images and `applied_at`.
+
+## Tag names
+
+Canonical name is the identity:
+
+1. Trim whitespace.
+2. Lowercase.
+3. Convert whitespace and underscores to hyphens.
+4. Collapse repeated hyphens.
+5. Reject empty names, `.`, `..`, `/`, `\`, NUL, control characters, and leading or trailing hyphens.
+6. Reject any remaining character outside `[a-z0-9-]`.
+
+`Trees Maple`, `trees_maple`, and `trees-maple` are the same tag. Creating one implicitly is normal.
+
+## Image identity and naming convention
+
+An image is identified by its repository-relative real path. Any argument path is resolved with `realpath`; if the resolved path is inside the repository, the image is the resolved path. This allows tagging through links in the derived view.
+
+Discovery uses the `extensions` list from `.flow/config.json`, matched case-insensitively. Files whose extension is not in the list are not images and are never tagged, linked, or treated as sidecars.
+
+Hidden files and directories are skipped, as are `.flow/` and the view root when inside the repository.
+
+The three PhotoFS/photo_flow parsers are retained, in order:
+
+| Parser | Example | Reference name |
+| --- | --- | --- |
+| Normalized | `2019-07-04a-001-scan-2400dpi.tiff.jpg` | `2019-07-04a-001` |
+| Indexed | `IMG_1234.jpg` | `1234` |
+| Irregular (fallback) | `diane-arbus-03-medium.webp` | `diane-arbus-03-medium` |
+
+- The extension is everything after the first dot in the basename, so `a.jpg.tif` has extension `.jpg.tif`.
+- Reference path = parent directory + reference name.
+- Related images must share a directory.
+- Indexed-parser collisions are accepted silently; `doctor` reports them.
+
+## Sidecars
+
+Two images in the same directory are sidecars when their reference paths are equal. A sidecar must itself be an image in the repository. Metadata files (XMP, JSON, DOP) are not sidecars.
+
+Tags bind to individual images, never to reference paths. An untagged sidecar appears only under `<tag>/sidecars/`; it never inherits the original's tag.
+
+## Derived view
+
+```
+<view root>/
+├── t/
+│   └── <tag>/
+│       ├── <image link>
+│       └── sidecars/
+│           └── <image link>
+├── recent/
+│   └── <tag>/           # same shape as t/<tag>
+└── .flow-view           # only when the view root is outside the repository
+```
+
+- Only single-level tag directories: no co-tag intersections, no `tags-applied`, no `/o` mirror, no `stats` files.
+- Empty tags appear under `t/` as empty directories.
+- `recent/` contains the `recent_tag_count` tags with the newest non-null `applied_at`, newest first. Tags never applied do not appear.
+- Links point at absolute real paths of the original images.
+- Links are named by basename. When several displayed images in one directory share a basename, each is named by its repository-relative path with `/` replaced by `-`, extension preserved. Root-level images naturally keep their basename. Ties after that get `-2`, `-3`, … in sorted path order.
+
+Examples of collision naming:
+
+```
+photo.jpg            (repository root)
+a/photo.jpg      →   a-photo.jpg
+b/photo.jpg      →   b-photo.jpg
+```
+
+## Command synopses
+
+```
+flow [--repo PATH] init [PATH]
+flow [--repo PATH] tag NAME PATH...
+flow [--repo PATH] untag NAME PATH...
+flow [--repo PATH] tag --rename OLD NEW
+flow [--repo PATH] tag --delete NAME
+flow [--repo PATH] tags
+flow [--repo PATH] rename [-d|--dry-run] [-o|--omit-prefix] [--index] [PREFIX_PATH] PATH...
+flow [--repo PATH] sync
+flow [--repo PATH] prune [PATH]
+flow [--repo PATH] doctor
+flow help | --help | --version
+```
+
+## Command behaviour
+
+- **`tag` / `untag`**: resolve every argument to a real path inside the repository; all-or-nothing. Create tags implicitly. Every mutating command updates the affected view links.
+- **`tags`**: list canonical name and image count, sorted, as `name<TAB>count`. `--json` for machine output.
+- **`sync`**: rebuild/repair the view from `tags.json`. Removes tag directories whose tag is absent from `tags.json`, removes stale and dangling links, restores the external pointer, and reports missing images. Never edits `tags.json`.
+- **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Updates the view afterwards.
+- **`doctor`**: read-only. Reports missing images, dangling links, tag directories not in `tags.json`, reference-name collisions, and duplicate canonical tags in `tags.json`. Ends with the command that would fix each finding.
+- **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must match the date pattern. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
+
+## ADRs
+
+- [`0001`](adr/0001-derived-view-is-read-only.md) — the derived view is read-only and disposable.
+- [`0002`](adr/0002-absolute-links-and-external-view-root.md) — absolute link targets, configurable view root, `.flow-view` pointer.
+- [`0003`](adr/0003-rename-is-tag-agnostic.md) — rename does not touch tags or the view; normalize before tagging.
+- [`0004`](adr/0004-json-store-not-database.md) — tags live in `tags.json`; no database.
