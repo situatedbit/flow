@@ -2,6 +2,28 @@
 
 Status: approved. Implementation not started.
 
+## Provenance
+
+Flow is a Python port of [photofs](https://github.com/situatedbit/photofs) (`situatedbit/photofs`, gem 0.6.1, commit `c90858b`). It also draws on the local `~/src/photo_flow` tool for the rename/index behaviour and the processing commands.
+
+Kept from photofs:
+
+- the flat tag model and many-to-many image membership;
+- the reference-name parsers and the reference-path definition of sidecars;
+- the `YYYY-MM-DD-...` naming convention and the `frame`/`notes` filename shape;
+- the derived-view vocabulary (`t/`, `recent/`, `sidecars/`).
+
+Deliberately replaced:
+
+- MySQL with `.flow/tags.json`;
+- FUSE with native symlinks, so the view is read-only and CLI-mutated (ADR 0001);
+- the `/o` mirror and `tags-applied` view, which only paid for themselves in FUSE;
+- co-tag permutation directories; v1 renders single-level tag directories.
+
+### License lineage
+
+photofs is GPL-3.0-or-later and `photo_flow` is GPL-3.0. Flow currently ships under MIT (`LICENSE`). A faithful port of GPL-licensed code is likely a derivative work, so this is unresolved: settle it before publishing flow, most likely by relicensing flow to GPL-3.0-or-later.
+
 ## First build scope
 
 In scope: the tagging system, the derived view, and the naming commands that feed it.
@@ -190,3 +212,4 @@ flow help | --help | --version
 - [`0002`](adr/0002-absolute-links-and-external-view-root.md) — absolute link targets, configurable view root, `.flow-view` pointer.
 - [`0003`](adr/0003-rename-is-tag-agnostic.md) — rename does not touch tags or the view; normalize before tagging.
 - [`0004`](adr/0004-json-store-not-database.md) — tags live in `tags.json`; no database.
+- [`0005`](adr/0005-port-photofs-data-model-not-storage.md) — keep photofs's data model, not its storage or FUSE layer; license lineage unresolved.
