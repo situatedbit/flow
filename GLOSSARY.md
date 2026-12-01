@@ -17,19 +17,31 @@ A single, flat name applied to any number of images. Tags never contain other ta
 _Avoid_: Label, keyword, category, hierarchy, tag path
 
 **Prefix**:
-The date portion taken from an image's parent directory and used as the leading part of a conventional filename.
+The `YYYY-MM-DD` date, optionally followed by a collection letter, taken from an image's parent directory and used as the leading part of a conventional filename. Month and day are always two digits.
 _Avoid_: Date, date stamp, timestamp
 
+**Collection letter**:
+The optional lowercase letter after a Prefix's date that distinguishes collections sharing that date, such as separate rolls of film.
+_Avoid_: Suffix, roll number, batch letter
+
 **Reference name**:
-A name derived from an image's filename by convention, used to associate an image with the other files that share its identity.
-_Avoid_: Key, stem, base name, normalized name
+The name that identifies one photograph conceptually, derived from its filename by convention. The photograph's several forms share it.
+_Avoid_: Key, stem, base name, normalized name, photo id
+
+**Note**:
+The part of a filename after the frame that distinguishes one derivation of a photograph from another.
+_Avoid_: Suffix, description, comment
+
+**Derivation**:
+A form of a photograph produced by a distinct treatment, such as a scan, crop, or edit, distinguished by its note while sharing the photograph's reference name.
+_Avoid_: Version, variant, derivative
 
 **Reference path**:
-An image's directory joined with its reference name. Two images in the same directory with the same reference path are related by convention.
+An image's directory joined with its reference name. Two images in the same directory with the same reference path are forms of one photograph.
 _Avoid_: Sidecar key, group
 
 **Sidecar**:
-An image related to another image in the same directory by sharing its reference path, typically a derivative of the same shot. A metadata file is not a sidecar.
+A form of the same photograph as another image in the same directory, sharing its reference path. A metadata file is not a sidecar.
 _Avoid_: XMP sidecar, metadata file, attachment
 
 **View root**:

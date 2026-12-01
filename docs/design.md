@@ -143,13 +143,15 @@ The three PhotoFS/photo_flow parsers are retained, in order:
 | Irregular (fallback) | `diane-arbus-03-medium.webp` | `diane-arbus-03-medium` |
 
 - The extension is everything after the first dot in the basename, so `a.jpg.tif` has extension `.jpg.tif`.
+- The Normalized parser requires `YYYY-MM-DD`; month and day are always two digits. An optional collection letter may follow the date to distinguish collections sharing a date, such as separate rolls of film. Single-digit dates fall through to the next parser.
+- A reference name identifies one photograph conceptually; its several forms share it. File type is carried by the extension, and the note section distinguishes derivations. A note never changes the reference name.
 - Reference path = parent directory + reference name.
 - Related images must share a directory.
 - Indexed-parser collisions are accepted silently; `doctor` reports them.
 
 ## Sidecars
 
-Two images in the same directory are sidecars when their reference paths are equal. A sidecar must itself be an image in the repository. Metadata files (XMP, JSON, DOP) are not sidecars.
+Two images in the same directory are sidecars when their reference paths are equal: they are forms of the same photograph. A sidecar must itself be an image in the repository. Metadata files (XMP, JSON, DOP) are not sidecars.
 
 Tags bind to individual images, never to reference paths. An untagged sidecar appears only under `<tag>/sidecars/`; it never inherits the original's tag.
 
@@ -204,7 +206,7 @@ flow help | --help | --version
 - **`sync`**: rebuild/repair the view from `tags.json`. Removes tag directories whose tag is absent from `tags.json`, removes stale and dangling links, restores the external pointer, and reports missing images. Never edits `tags.json`.
 - **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Updates the view afterwards.
 - **`doctor`**: read-only. Reports missing images, dangling links, tag directories not in `tags.json`, reference-name collisions, and duplicate canonical tags in `tags.json`. Ends with the command that would fix each finding.
-- **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must match the date pattern. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
+- **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by a collection letter. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
 
 ## ADRs
 
