@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from .config import METADATA_DIR
+from .errors import FlowError
 from .repository import Repository
 
 
@@ -14,6 +15,36 @@ def extension_of(filename: str) -> str:
     if "." not in filename:
         return ""
     return filename.split(".", 1)[1].lower()
+
+
+def resolve_image_paths(repository: Repository, paths: list[str]) -> list[str]:
+    """Resolve argument paths to sorted, unique repository-relative images."""
+    root = repository.root
+    extensions = set(repository.config.extensions)
+    resolved: set[str] = set()
+
+    for raw in paths:
+        try:
+            real = Path(raw).expanduser().resolve()
+        except (OSError, RuntimeError) as error:
+            raise FlowError(f"Could not resolve path: {raw}") from error
+
+        if not real.is_relative_to(root):
+            raise FlowError(f"Path is outside the image repository: {raw}")
+        if real.is_relative_to(root / METADATA_DIR):
+            raise FlowError(f"Path is inside the flow metadata directory: {raw}")
+        if real.is_relative_to(repository.view_root):
+            raise FlowError(f"Path is inside the view root: {raw}")
+        if extension_of(real.name) not in extensions:
+            raise FlowError(
+                f"Not an image (extension is not configured): {raw}"
+            )
+        if not real.is_file():
+            raise FlowError(f"Not an image file: {raw}")
+
+        resolved.add(real.relative_to(root).as_posix())
+
+    return sorted(resolved)
 
 
 def discover_images(repository: Repository) -> list[str]:

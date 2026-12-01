@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import __version__
 from .errors import FlowError
+from .images import resolve_image_paths
 from .repository import Repository, find_repository, init_repository
+from .tagstore import canonicalize_tag_name
 
 
 class FlowArgumentParser(argparse.ArgumentParser):
@@ -40,7 +43,18 @@ def build_parser() -> argparse.ArgumentParser:
     init = commands.add_parser("init", help="create an image repository")
     init.add_argument("path", nargs="?", help="directory to initialize (default: .)")
 
-    commands.add_parser("tags", help="list tags and their image counts")
+    tags = commands.add_parser("tags", help="list tags and their image counts")
+    tags.add_argument(
+        "--json", action="store_true", help="emit the tag inventory as JSON"
+    )
+
+    tag = commands.add_parser("tag", help="apply a tag to images")
+    tag.add_argument("name", metavar="NAME")
+    tag.add_argument("paths", metavar="PATH", nargs="+")
+
+    untag = commands.add_parser("untag", help="remove a tag from images")
+    untag.add_argument("name", metavar="NAME")
+    untag.add_argument("paths", metavar="PATH", nargs="+")
 
     return parser
 
@@ -57,11 +71,15 @@ def main(argv: list[str] | None = None) -> int:
             repository = init_repository(Path(args.path) if args.path else None)
             print(f"Initialized image repository at {repository.root}")
             return 0
-        if args.command == "tags":
+        if args.command in ("tags", "tag", "untag"):
             repository = find_repository(
                 override=Path(args.repo) if args.repo else None
             )
-            return command_tags(repository)
+            if args.command == "tags":
+                return command_tags(repository, as_json=args.json)
+            if args.command == "tag":
+                return command_tag(repository, args.name, args.paths)
+            return command_untag(repository, args.name, args.paths)
     except FlowError as error:
         print(error, file=sys.stderr)
         return 1
@@ -69,8 +87,27 @@ def main(argv: list[str] | None = None) -> int:
     return 1
 
 
-def command_tags(repository: Repository) -> int:
+def command_tags(repository: Repository, as_json: bool = False) -> int:
     counts = repository.tags.counts()
+    if as_json:
+        print(json.dumps({name: counts[name] for name in sorted(counts)}, indent=2))
+        return 0
     for name in sorted(counts):
         print(f"{name}\t{counts[name]}")
+    return 0
+
+
+def command_tag(repository: Repository, name: str, paths: list[str]) -> int:
+    canonical = canonicalize_tag_name(name)
+    images = resolve_image_paths(repository, paths)
+    repository.tags.apply(canonical, images)
+    repository.tags.save(repository.root)
+    return 0
+
+
+def command_untag(repository: Repository, name: str, paths: list[str]) -> int:
+    canonical = canonicalize_tag_name(name)
+    images = resolve_image_paths(repository, paths)
+    repository.tags.remove(canonical, images)
+    repository.tags.save(repository.root)
     return 0

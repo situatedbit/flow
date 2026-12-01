@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,22 @@ from .jsonio import read_json_object, write_json
 
 TAGS_VERSION = 1
 TAGS_FILE = "tags.json"
+
+_TAG_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def canonicalize_tag_name(name: str) -> str:
+    """Return the canonical form of a Tag name, or reject it."""
+    candidate = name.strip().lower()
+    candidate = re.sub(r"[\s_]", "-", candidate)
+    candidate = re.sub(r"-{2,}", "-", candidate)
+    if not _TAG_NAME.fullmatch(candidate):
+        raise FlowError(
+            f"Invalid tag name: {name!r}. "
+            "Use lowercase letters, digits and hyphens, without a leading "
+            "or trailing hyphen."
+        )
+    return candidate
 
 
 @dataclass
@@ -78,3 +96,29 @@ class TagStore:
 
     def counts(self) -> dict[str, int]:
         return {name: len(tag.images) for name, tag in self.tags.items()}
+
+    def apply(self, name: str, images: list[str]) -> None:
+        """Add memberships, creating the Tag and stamping new work."""
+        tag = self.tags.setdefault(name, Tag())
+        new = set(images) - set(tag.images)
+        if new:
+            tag.images = sorted(set(tag.images) | new)
+            tag.applied_at = utc_now()
+
+    def remove(self, name: str, images: list[str]) -> None:
+        """Remove memberships, rejecting a missing Tag or membership."""
+        tag = self.tags.get(name)
+        if tag is None:
+            raise FlowError(f"No such tag: '{name}'")
+        missing = sorted(set(images) - set(tag.images))
+        if missing:
+            raise FlowError(
+                f"Tag '{name}' does not contain: {', '.join(missing)}"
+            )
+        removed = set(images)
+        tag.images = [image for image in tag.images if image not in removed]
+
+
+def utc_now() -> str:
+    """Return the current UTC time as ISO 8601 with second precision."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
