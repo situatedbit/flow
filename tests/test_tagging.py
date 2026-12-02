@@ -185,11 +185,9 @@ def test_untag_removes_memberships_and_keeps_an_empty_tag(
 
 
 def test_untag_resolves_view_links(repository: Path) -> None:
-    original = make_image(repository, "sub/photo.jpg")
+    make_image(repository, "sub/photo.jpg")
     assert run_flow(repository, "tag", "trees", "sub/photo.jpg").returncode == 0
     link = repository / ".flow" / "view" / "t" / "trees" / "photo.jpg"
-    link.parent.mkdir(parents=True)
-    link.symlink_to(original)
 
     result = run_flow(repository, "untag", "trees", str(link))
 
