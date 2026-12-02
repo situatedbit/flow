@@ -24,23 +24,23 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
     for image in ordered:
         groups.setdefault(_basename(image), []).append(image)
 
-    candidates: dict[str, str] = {}
+    provisional: dict[str, str] = {}
     for basename, group in groups.items():
         if len(group) == 1:
-            candidates[group[0]] = basename
+            provisional[group[0]] = basename
         else:
             for image in group:
-                candidates[image] = image.replace("/", "-")
+                provisional[image] = image.replace("/", "-")
 
-    by_candidate: dict[str, list[str]] = {}
+    by_provisional: dict[str, list[str]] = {}
     for image in ordered:
-        by_candidate.setdefault(candidates[image], []).append(image)
+        by_provisional.setdefault(provisional[image], []).append(image)
 
     names: dict[str, str] = {}
     used: set[str] = set()
-    for candidate in sorted(by_candidate):
-        for image in sorted(by_candidate[candidate]):
-            stem, extension = _candidate_parts(image, candidate)
+    for candidate in sorted(by_provisional):
+        for image in sorted(by_provisional[candidate]):
+            stem, extension = _split_for_suffix(image, candidate)
             name = candidate
             counter = 2
             while name in used:
@@ -100,13 +100,13 @@ def _basename(image: str) -> str:
     return image.rsplit("/", 1)[-1]
 
 
-def _candidate_parts(image: str, candidate: str) -> tuple[str, str]:
+def _split_for_suffix(image: str, name: str) -> tuple[str, str]:
     basename = _basename(image)
     dot = basename.find(".")
     if dot == -1:
-        return candidate, ""
+        return name, ""
     extension = basename[dot:]
-    return candidate[: -len(extension)], extension
+    return name[: -len(extension)], extension
 
 
 def _ensure_directory(path: Path) -> None:

@@ -154,6 +154,37 @@ def test_remaining_ties_receive_suffixes_in_sorted_path_order(
     }
 
 
+def test_untagging_a_collision_group_restores_plain_names(
+    repository: Path,
+) -> None:
+    root_image = make_image(repository, "photo.jpg")
+    a_image = make_image(repository, "a/photo.jpg")
+    make_image(repository, "b/photo.jpg")
+    assert (
+        run_flow(
+            repository,
+            "tag",
+            "trees",
+            "photo.jpg",
+            "a/photo.jpg",
+            "b/photo.jpg",
+        ).returncode
+        == 0
+    )
+
+    assert run_flow(repository, "untag", "trees", "b/photo.jpg").returncode == 0
+    directory = tag_directory(repository, "trees")
+    assert link_targets(directory) == {
+        "photo.jpg": str(root_image.resolve()),
+        "a-photo.jpg": str(a_image.resolve()),
+    }
+
+    assert run_flow(repository, "untag", "trees", "a/photo.jpg").returncode == 0
+    assert link_targets(directory) == {
+        "photo.jpg": str(root_image.resolve()),
+    }
+
+
 def test_collision_naming_is_deterministic_across_rebuilds(
     repository: Path,
 ) -> None:
