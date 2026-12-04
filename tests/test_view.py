@@ -256,6 +256,125 @@ def test_removing_or_moving_a_link_does_not_change_the_tag_store(
     assert tag_store_data(repository) == before
 
 
+def test_unrelated_forms_appear_under_the_sidecars_directory(
+    repository: Path,
+) -> None:
+    original = make_image(repository, "2019/2019-07-04a-001.jpg")
+    sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
+    assert (
+        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
+        == 0
+    )
+
+    render(repository)
+
+    directory = tag_directory(repository, "trees")
+    assert link_targets(directory) == {
+        "2019-07-04a-001.jpg": str(original.resolve()),
+    }
+    assert link_targets(directory / "sidecars") == {
+        "2019-07-04a-001.tif": str(sidecar.resolve()),
+    }
+
+
+def test_sidecars_directory_is_absent_without_related_forms(
+    repository: Path,
+) -> None:
+    make_image(repository, "a/photo.jpg")
+    make_image(repository, "b/photo.jpg")
+    assert (
+        run_flow(repository, "tag", "trees", "a/photo.jpg", "b/photo.jpg").returncode
+        == 0
+    )
+
+    render(repository)
+
+    assert not (tag_directory(repository, "trees") / "sidecars").exists()
+
+
+def test_sidecars_do_not_cross_directories(repository: Path) -> None:
+    make_image(repository, "a/2019-07-04a-001.jpg")
+    make_image(repository, "b/2019-07-04a-001.tif")
+    assert (
+        run_flow(repository, "tag", "trees", "a/2019-07-04a-001.jpg").returncode
+        == 0
+    )
+
+    render(repository)
+
+    assert not (tag_directory(repository, "trees") / "sidecars").exists()
+
+
+def test_metadata_files_are_never_sidecars(repository: Path) -> None:
+    make_image(repository, "2019/2019-07-04a-001.jpg")
+    make_image(repository, "2019/2019-07-04a-001.xmp")
+    make_image(repository, "2019/2019-07-04a-001.json")
+    assert (
+        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
+        == 0
+    )
+
+    render(repository)
+
+    assert not (tag_directory(repository, "trees") / "sidecars").exists()
+
+
+def test_tagging_a_sidecar_removes_it_from_sidecars(repository: Path) -> None:
+    original = make_image(repository, "2019/2019-07-04a-001.jpg")
+    sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
+    assert (
+        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
+        == 0
+    )
+    render(repository)
+    assert (tag_directory(repository, "trees") / "sidecars").is_dir()
+
+    assert (
+        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.tif").returncode
+        == 0
+    )
+    render(repository)
+
+    directory = tag_directory(repository, "trees")
+    assert link_targets(directory) == {
+        "2019-07-04a-001.jpg": str(original.resolve()),
+        "2019-07-04a-001.tif": str(sidecar.resolve()),
+    }
+    assert not (directory / "sidecars").exists()
+
+
+def test_tags_bind_to_individual_images_not_reference_paths(
+    repository: Path,
+) -> None:
+    original = make_image(repository, "2019/2019-07-04a-001.jpg")
+    sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
+    assert (
+        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
+        == 0
+    )
+    assert (
+        run_flow(repository, "tag", "abstract", "2019/2019-07-04a-001.tif").returncode
+        == 0
+    )
+
+    render(repository)
+
+    trees = tag_directory(repository, "trees")
+    abstract = tag_directory(repository, "abstract")
+    assert link_targets(trees) == {
+        "2019-07-04a-001.jpg": str(original.resolve()),
+    }
+    assert link_targets(trees / "sidecars") == {
+        "2019-07-04a-001.tif": str(sidecar.resolve()),
+    }
+    assert link_targets(abstract) == {
+        "2019-07-04a-001.tif": str(sidecar.resolve()),
+    }
+    assert link_targets(abstract / "sidecars") == {
+        "2019-07-04a-001.jpg": str(original.resolve()),
+    }
+
+
 @pytest.mark.parametrize(
     ("images", "expected"),
     [

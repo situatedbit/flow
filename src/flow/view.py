@@ -6,10 +6,12 @@ import os
 import shutil
 from pathlib import Path
 
-from .filenames import basename, split_extension
+from .filenames import basename, sidecar_images, split_extension
+from .images import discover_images
 from .repository import Repository
 
 TAG_VIEW_DIR = "t"
+SIDECARS_DIR = "sidecars"
 
 
 def assign_link_names(images: list[str]) -> dict[str, str]:
@@ -63,11 +65,13 @@ def render_view(repository: Repository) -> None:
         if entry.name not in members:
             _settle(entry, directory=False)
 
+    discovered = discover_images(repository)
     for name, images in members.items():
         _render_tag_directory(
             tag_root / name,
             images,
             repository.root,
+            discovered,
         )
 
 
@@ -75,15 +79,37 @@ def _render_tag_directory(
     directory: Path,
     images: list[str],
     repository_root: Path,
+    discovered: list[str],
 ) -> None:
     _settle(directory, directory=True)
+    _render_links(directory, images, repository_root, skip={SIDECARS_DIR})
 
+    related = sidecar_images(discovered, images)
+    sidecars = directory / SIDECARS_DIR
+    if not related:
+        _settle(sidecars, directory=False)
+        return
+
+    _settle(sidecars, directory=True)
+    _render_links(sidecars, related, repository_root)
+
+
+def _render_links(
+    directory: Path,
+    images: list[str],
+    repository_root: Path,
+    *,
+    skip: set[str] | None = None,
+) -> None:
+    skipped = skip or set()
     desired = {
         link_name: (repository_root / image).resolve()
         for image, link_name in assign_link_names(images).items()
     }
 
     for entry in sorted(directory.iterdir(), key=lambda path: path.name):
+        if entry.name in skipped:
+            continue
         target = desired.pop(entry.name, None)
         if target is None:
             _settle(entry, directory=False)
