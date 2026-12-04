@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import stat
@@ -5,14 +6,51 @@ from pathlib import Path
 
 import pytest
 
-from conftest import make_image, run_flow, tag_store_data
+from conftest import make_image, read_json, run_flow, tag_store_data
 
 from flow.repository import find_repository
-from flow.view import assign_link_names, render_view
+from flow.view import assign_link_names, recent_tag_names, render_view
 
 
 def tag_directory(repository: Path, tag: str) -> Path:
     return repository / ".flow" / "view" / "t" / tag
+
+
+def recent_directory(repository: Path, tag: str) -> Path:
+    return repository / ".flow" / "view" / "recent" / tag
+
+
+def recent_names(repository: Path) -> list[str]:
+    root = repository / ".flow" / "view" / "recent"
+    return sorted(entry.name for entry in root.iterdir())
+
+
+def recent_order(repository: Path) -> list[str]:
+    found = find_repository(repository)
+    return recent_tag_names(found.tags, found.config.recent_tag_count)
+
+
+def write_tags(
+    repository: Path,
+    tags: dict[str, tuple[str | None, list[str]]],
+) -> None:
+    data = {
+        "version": 1,
+        "tags": {
+            name: {"applied_at": applied_at, "images": sorted(images)}
+            for name, (applied_at, images) in tags.items()
+        },
+    }
+    (repository / ".flow" / "tags.json").write_text(
+        json.dumps(data, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def set_recent_tag_count(repository: Path, count: int) -> None:
+    path = repository / ".flow" / "config.json"
+    config = read_json(path)
+    config["recent_tag_count"] = count
+    path.write_text(json.dumps(config), encoding="utf-8")
 
 
 def link_targets(directory: Path) -> dict[str, str]:
@@ -440,3 +478,137 @@ def test_tags_bind_to_individual_images_not_reference_paths(
 )
 def test_assign_link_names(images: list[str], expected: dict[str, str]) -> None:
     assert assign_link_names(images) == expected
+
+
+def test_recent_contains_only_applied_tags_within_the_limit(
+    repository: Path,
+) -> None:
+    write_tags(
+        repository,
+        {
+            "older": ("2020-01-01T00:00:00Z", []),
+            "middle": ("2020-01-02T00:00:00Z", []),
+            "newer": ("2020-01-03T00:00:00Z", []),
+            "never-applied": (None, []),
+        },
+    )
+    set_recent_tag_count(repository, 2)
+
+    render(repository)
+
+    assert recent_names(repository) == ["middle", "newer"]
+
+
+def test_recent_tag_names_orders_newest_first_and_breaks_ties_by_name(
+    repository: Path,
+) -> None:
+    write_tags(
+        repository,
+        {
+            "newest": ("2020-01-04T00:00:00Z", []),
+            "b-tie": ("2020-01-02T00:00:00Z", []),
+            "a-tie": ("2020-01-02T00:00:00Z", []),
+            "oldest": ("2020-01-01T00:00:00Z", []),
+        },
+    )
+
+    assert recent_order(repository) == ["newest", "a-tie", "b-tie", "oldest"]
+
+
+def test_changing_recent_tag_count_changes_the_rendered_set(
+    repository: Path,
+) -> None:
+    write_tags(
+        repository,
+        {
+            "older": ("2020-01-01T00:00:00Z", []),
+            "middle": ("2020-01-02T00:00:00Z", []),
+            "newer": ("2020-01-03T00:00:00Z", []),
+        },
+    )
+    set_recent_tag_count(repository, 3)
+    render(repository)
+    assert recent_names(repository) == ["middle", "newer", "older"]
+
+    set_recent_tag_count(repository, 1)
+    render(repository)
+
+    assert recent_names(repository) == ["newer"]
+    assert not recent_directory(repository, "middle").exists()
+    assert not recent_directory(repository, "older").exists()
+
+
+def test_an_empty_tag_with_a_past_application_remains_eligible(
+    repository: Path,
+) -> None:
+    write_tags(
+        repository,
+        {
+            "retired": ("2020-01-01T00:00:00Z", []),
+            "current": ("2020-01-02T00:00:00Z", []),
+        },
+    )
+    set_recent_tag_count(repository, 2)
+
+    render(repository)
+
+    assert recent_names(repository) == ["current", "retired"]
+    assert list(recent_directory(repository, "retired").iterdir()) == []
+
+
+def test_recent_directories_mirror_tag_links_and_sidecars(
+    repository: Path,
+) -> None:
+    root_image = make_image(repository, "photo.jpg")
+    a_image = make_image(repository, "a/photo.jpg")
+    sidecar = make_image(repository, "a/photo.tif")
+    write_tags(
+        repository,
+        {
+            "trees": (
+                "2020-01-01T00:00:00Z",
+                ["photo.jpg", "a/photo.jpg"],
+            ),
+        },
+    )
+
+    render(repository)
+
+    trees = tag_directory(repository, "trees")
+    recent = recent_directory(repository, "trees")
+    assert link_targets(recent) == link_targets(trees) == {
+        "photo.jpg": str(root_image.resolve()),
+        "a-photo.jpg": str(a_image.resolve()),
+    }
+    assert link_targets(recent / "sidecars") == {
+        "photo.tif": str(sidecar.resolve()),
+    }
+
+
+def test_a_new_membership_updates_recent_but_reapplying_does_not(
+    repository: Path,
+) -> None:
+    make_image(repository, "trees.jpg")
+    make_image(repository, "abstract.jpg")
+    make_image(repository, "new.jpg")
+    assert run_flow(repository, "tag", "trees", "trees.jpg").returncode == 0
+    assert run_flow(repository, "tag", "abstract", "abstract.jpg").returncode == 0
+    store_path = repository / ".flow" / "tags.json"
+    store = read_json(store_path)
+    store["tags"]["trees"]["applied_at"] = "2000-01-01T00:00:00Z"
+    store["tags"]["abstract"]["applied_at"] = "2000-01-02T00:00:00Z"
+    store_path.write_text(json.dumps(store), encoding="utf-8")
+    render(repository)
+    assert recent_order(repository) == ["abstract", "trees"]
+
+    result = run_flow(repository, "tag", "trees", "trees.jpg")
+
+    assert result.returncode == 0, result.stderr
+    render(repository)
+    assert recent_order(repository) == ["abstract", "trees"]
+
+    result = run_flow(repository, "tag", "trees", "new.jpg")
+
+    assert result.returncode == 0, result.stderr
+    render(repository)
+    assert recent_order(repository) == ["trees", "abstract"]

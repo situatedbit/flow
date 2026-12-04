@@ -9,8 +9,10 @@ from pathlib import Path
 from .filenames import basename, sidecar_images, split_extension
 from .images import discover_images
 from .repository import Repository
+from .tagstore import TagStore
 
 TAG_VIEW_DIR = "t"
+RECENT_VIEW_DIR = "recent"
 SIDECARS_DIR = "sidecars"
 
 
@@ -55,24 +57,61 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
     return names
 
 
+def recent_tag_names(tags: TagStore, limit: int) -> list[str]:
+    """Return applied Tag names, newest first, up to ``limit``.
+
+    Ties on ``applied_at`` are ordered by name so a rebuild never shuffles the
+    selection.
+    """
+    applied = sorted(
+        name for name, tag in tags.tags.items() if tag.applied_at is not None
+    )
+    applied.sort(key=lambda name: tags.tags[name].applied_at, reverse=True)
+    return applied[:limit]
+
+
 def render_view(repository: Repository) -> None:
-    """Make the ``t/`` tree match the tag store."""
-    tag_root = repository.view_root / TAG_VIEW_DIR
+    """Make the ``t/`` and ``recent/`` trees match the tag store."""
+    members = repository.tags.members()
+    discovered = discover_images(repository)
+
+    _render_tag_tree(
+        repository.view_root / TAG_VIEW_DIR,
+        members,
+        discovered,
+        repository.root,
+    )
+
+    recent = recent_tag_names(
+        repository.tags, repository.config.recent_tag_count
+    )
+    _render_tag_tree(
+        repository.view_root / RECENT_VIEW_DIR,
+        {name: members[name] for name in recent},
+        discovered,
+        repository.root,
+    )
+
+
+def _render_tag_tree(
+    tag_root: Path,
+    members: dict[str, list[str]],
+    discovered: list[str],
+    repository_root: Path,
+) -> None:
     _settle(tag_root, directory=True)
 
-    members = repository.tags.members()
     for entry in sorted(tag_root.iterdir(), key=lambda path: path.name):
         if entry.name not in members:
             _settle(entry, directory=False)
 
-    discovered = discover_images(repository)
     for name, images in members.items():
         related = sidecar_images(discovered, images)
         _render_tag_directory(
             tag_root / name,
             images,
             related,
-            repository.root,
+            repository_root,
         )
 
 

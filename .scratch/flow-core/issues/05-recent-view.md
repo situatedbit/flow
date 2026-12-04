@@ -4,11 +4,15 @@
 
 **Blocked by:** 03 (Browsing `t/<tag>` and collision naming)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `recent/` contains one directory per Tag with a non-null `applied_at`, limited to `recent_tag_count`, newest first.
-- [ ] Tags never applied do not appear; empty Tags with a past application remain eligible if they fall within the limit.
-- [ ] Changing `recent_tag_count` changes the rendered set on the next view update.
-- [ ] Each `recent/<tag>/` has the same link shape, absolute targets, collision naming, and `sidecars/` behaviour as `t/<tag>/`.
-- [ ] Applying a new membership updates `recent/`; re-applying an existing membership does not change the order.
-- [ ] Tests cover ordering, the limit, exclusion of never-applied Tags, and link correctness.
+- [x] `recent/` contains one directory per Tag with a non-null `applied_at`, limited to `recent_tag_count`, newest first.
+- [x] Tags never applied do not appear; empty Tags with a past application remain eligible if they fall within the limit.
+- [x] Changing `recent_tag_count` changes the rendered set on the next view update.
+- [x] Each `recent/<tag>/` has the same link shape, absolute targets, collision naming, and `sidecars/` behaviour as `t/<tag>/`.
+- [x] Applying a new membership updates `recent/`; re-applying an existing membership does not change the order.
+- [x] Tests cover ordering, the limit, exclusion of never-applied Tags, and link correctness.
+
+## Comments
+
+- Built over the range `main..feat-05-recent-view`: `recent_tag_names` selects by `applied_at` in `src/flow/view.py`, the renderer now produces both `t/` and `recent/` through shared tag-tree code, and `tests/test_view.py` covers ordering, ties, the limit, never-applied exclusion, empty Tags with a past application, config changes, and link/sidecar parity with `t/`.
