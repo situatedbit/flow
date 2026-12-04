@@ -130,7 +130,7 @@ Canonical name is the identity:
 
 An image is identified by its repository-relative real path. Any argument path is resolved with `realpath`; if the resolved path is inside the repository, the image is the resolved path. This allows tagging through links in the derived view.
 
-Discovery uses the `extensions` list from `.flow/config.json`, matched case-insensitively. Files whose extension is not in the list are not images and are never tagged, linked, or treated as sidecars.
+Discovery matches the final dot-separated extension against the `extensions` list from `.flow/config.json`, case-insensitively. A multi-part name therefore matches on its last extension: `a.foo.jpg` is discovered because `jpg` is configured. Files whose extension is not in the list are not images and are never tagged, linked, or treated as sidecars.
 
 Hidden files and directories are skipped, as are `.flow/` and the view root when inside the repository.
 
@@ -142,8 +142,8 @@ The three PhotoFS/photo_flow parsers are retained, in order:
 | Indexed | `IMG_1234.jpg` | `1234` |
 | Irregular (fallback) | `diane-arbus-03-medium.webp` | `diane-arbus-03-medium` |
 
-- The extension is everything after the first dot in the basename, so `a.jpg.tif` has extension `.jpg.tif`.
-- The Normalized parser requires `YYYY-MM-DD`; month and day are always two digits. An optional collection letter may follow the date to distinguish collections sharing a date, such as separate rolls of film. Single-digit dates fall through to the next parser.
+- For reference names, the extension is everything after the first dot in the basename, so `a.jpg.tif` has extension `.jpg.tif`. This means `a.foo.jpg` and `a.jpg` share the reference name `a`, even though discovery matches them by their final extensions.
+- The Normalized parser requires `YYYY-MM-DD`; month and day are always two digits. One or more collection letters may follow the date to distinguish collections sharing a date, such as separate rolls of film. Single-digit dates fall through to the next parser.
 - A reference name identifies one photograph conceptually; its several forms share it. File type is carried by the extension, and the note section distinguishes derivations. A note never changes the reference name.
 - Reference path = parent directory + reference name.
 - Related images must share a directory.
@@ -206,7 +206,7 @@ flow help | --help | --version
 - **`sync`**: rebuild/repair the view from `tags.json`. Removes tag directories whose tag is absent from `tags.json`, removes stale and dangling links, restores the external pointer, and reports missing images. Never edits `tags.json`.
 - **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Updates the view afterwards.
 - **`doctor`**: read-only. Reports missing images, dangling links, tag directories not in `tags.json`, reference-name collisions, and duplicate canonical tags in `tags.json`. Ends with the command that would fix each finding.
-- **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by a collection letter. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
+- **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by collection letters. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
 
 ## ADRs
 

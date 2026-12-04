@@ -7,7 +7,7 @@
 **Status:** done
 
 - [x] The three parsers run in order: Normalized, Indexed, then Irregular as the fallback.
-- [x] The Normalized parser requires `YYYY-MM-DD` with two-digit month and day, accepts an optional collection letter, and produces a Reference name of `<prefix>-<frame>`.
+- [x] The Normalized parser requires `YYYY-MM-DD` with two-digit month and day, accepts optional collection letters, and produces a Reference name of `<prefix>-<frame>`.
 - [x] Single-digit month or day does not match the Normalized parser and falls through to the next parser.
 - [x] The Indexed parser accepts leading letters and digit groups with optional `-`/`_` separators; Irregular uses the whole basename.
 - [x] Extensions are everything after the first dot in the basename, so `a.jpg.tif` parses correctly.
@@ -21,3 +21,4 @@
 ## Comments
 
 - Built over the range `main..feat-04-reference-names-and-sidecars`: the Normalized, Indexed, and Irregular reference-name parsers, Reference paths, sidecar membership, and indexed collision detection in `src/flow/filenames.py`; `sidecars/` rendering under each tag directory in `src/flow/view.py`; table-driven cases in `tests/test_filenames.py` and sidecar view cases in `tests/test_view.py`.
+- Review follow-up: followed photofs's indexed word boundary, accepted multi-letter collection letters, backed collision detection with `parse(filename)`, passed derived sidecars into the renderer, and made discovery match the final dot-separated extension so multi-part names display while keeping their reference names.

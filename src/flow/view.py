@@ -67,24 +67,24 @@ def render_view(repository: Repository) -> None:
 
     discovered = discover_images(repository)
     for name, images in members.items():
+        related = sidecar_images(discovered, images)
         _render_tag_directory(
             tag_root / name,
             images,
+            related,
             repository.root,
-            discovered,
         )
 
 
 def _render_tag_directory(
     directory: Path,
     images: list[str],
+    related: list[str],
     repository_root: Path,
-    discovered: list[str],
 ) -> None:
     _settle(directory, directory=True)
     _render_links(directory, images, repository_root, skip={SIDECARS_DIR})
 
-    related = sidecar_images(discovered, images)
     sidecars = directory / SIDECARS_DIR
     if not related:
         _settle(sidecars, directory=False)

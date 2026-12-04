@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-# A normalized name starts with a two-digit date, an optional collection
-# letter, a hyphen, and the frame digits. Anything after the frame (the note
+# A normalized name starts with a two-digit date, optional collection
+# letters, a hyphen, and the frame digits. Anything after the frame (the note
 # and the extension) does not affect the reference name.
 _NORMALIZED = re.compile(
     r"^(?P<prefix>\d{4}-\d{2}-\d{2}[a-z]*)-(?P<frame>\d+)"
@@ -13,8 +13,10 @@ _NORMALIZED = re.compile(
 
 # An indexed name starts with letters (which may be empty) and one or more
 # digit groups joined by optional ``-`` or ``_`` separators. The letters are
-# the camera or source prefix and are not part of the reference name.
-_INDEXED = re.compile(r"^(?P<prefix>[A-Za-z]*)(?P<frame>(?:[-_]?\d+)+)")
+# the camera or source prefix and are not part of the reference name. The
+# trailing word boundary is photofs's rule: ``IMG_1234edit`` is irregular,
+# not an indexed name for frame 1234.
+_INDEXED = re.compile(r"^(?P<prefix>[A-Za-z]*)(?P<frame>(?:[-_]?\d+)+)\b")
 
 
 def basename(path: str) -> str:
@@ -40,15 +42,31 @@ def extension_of(filename: str) -> str:
     return split_extension(filename)[1].lstrip(".").lower()
 
 
-def parse_reference_name(filename: str) -> str:
-    """Return the reference name of ``filename``.
+def last_extension_of(filename: str) -> str:
+    """Return the final dot-separated extension, used for discovery.
+
+    ``a.foo.jpg`` is discovered as ``jpg`` even though its reference-name
+    extension is ``.foo.jpg``.
+    """
+    return split_extension(filename)[1].rsplit(".", 1)[-1].lstrip(".").lower()
+
+
+def parse(filename: str) -> tuple[str, str, str]:
+    """Return ``(parser, source prefix, reference name)`` for ``filename``.
 
     Parsers are tried in order: Normalized, Indexed, then Irregular. The
     extension takes no part in the result. Ill-formed names are not rejected;
-    they simply fall through to the Irregular parser.
+    they simply fall through to the Irregular parser. The source prefix is the
+    dated prefix for Normalized names and the lowercased leading letters for
+    Indexed names; it is empty for Irregular names.
     """
     stem, _ = split_extension(filename)
-    return _parse_stem(stem)[2]
+    return _parse_stem(stem)
+
+
+def parse_reference_name(filename: str) -> str:
+    """Return the reference name of ``filename``."""
+    return parse(filename)[2]
 
 
 def reference_path(image: str) -> str:
@@ -96,8 +114,7 @@ def reference_name_collisions(images: list[str]) -> dict[str, list[str]]:
     """
     collisions: dict[str, list[str]] = {}
     for path, members in reference_groups(images).items():
-        stems = [split_extension(basename(image))[0] for image in members]
-        parsed = [_parse_stem(stem) for stem in stems]
+        parsed = [parse(basename(image)) for image in members]
         if any(parser != "indexed" for parser, _, _ in parsed):
             continue
         if len({prefix for _, prefix, _ in parsed}) > 1:

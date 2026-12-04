@@ -21,6 +21,7 @@ def test_discovery_skips_hidden_metadata_and_view_root(tmp_path: Path) -> None:
     (root / ".hidden").mkdir()
     (root / ".hidden" / "secret.jpg").write_bytes(b"image")
     (root / "a.jpg.tif").write_bytes(b"image")
+    (root / "b.foo.jpg").write_bytes(b"image")
     (root / ".flow" / "view" / "t" / "tag").mkdir(parents=True)
     (root / ".flow" / "view" / "t" / "tag" / "photo.jpg").symlink_to(
         root / "photo.jpg"
@@ -30,7 +31,9 @@ def test_discovery_skips_hidden_metadata_and_view_root(tmp_path: Path) -> None:
     repository = find_repository(root)
 
     assert discover_images(repository) == [
+        "a.jpg.tif",
         "another.JPG",
+        "b.foo.jpg",
         "photo.jpg",
         "sub/deep.png",
     ]

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .config import METADATA_DIR
 from .errors import FlowError
-from .filenames import extension_of
+from .filenames import last_extension_of
 from .repository import Repository
 
 
@@ -29,7 +29,7 @@ def resolve_image_paths(repository: Repository, paths: list[str]) -> list[str]:
             raise FlowError(f"Path is inside the flow metadata directory: {raw}")
         if real.is_relative_to(repository.view_root):
             raise FlowError(f"Path is inside the view root: {raw}")
-        if extension_of(real.name) not in extensions:
+        if last_extension_of(real.name) not in extensions:
             raise FlowError(
                 f"Not an image (extension is not configured): {raw}"
             )
@@ -76,7 +76,7 @@ def discover_images(repository: Repository) -> list[str]:
                 continue
             if not resolved.is_file() or not resolved.is_relative_to(root):
                 continue
-            if extension_of(resolved.name) not in extensions:
+            if last_extension_of(resolved.name) not in extensions:
                 continue
             found.add(resolved.relative_to(root).as_posix())
 

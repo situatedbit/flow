@@ -87,7 +87,7 @@ Flow is a command-line tool that manages an image repository. Images stay where 
 
 ### Image naming, reference names, and sidecars
 
-65. As a photographer, I want the dated naming convention parsed as `YYYY-MM-DD` with two-digit month and day plus an optional collection letter, so that the several forms of one photograph share a stable Reference name and separate collections on the same date stay distinct.
+65. As a photographer, I want the dated naming convention parsed as `YYYY-MM-DD` with two-digit month and day plus optional collection letters, so that the several forms of one photograph share a stable Reference name and separate collections on the same date stay distinct.
 66. As a photographer, I want camera-prefixed names parsed by the indexed parser, so that `IMG_1234.jpg` and similar names participate in relationships.
 67. As a photographer, I want any other name to fall back to the whole basename, so that ill-formed names remain usable.
 68. As a photographer, I want multi-part extensions treated as one extension, so that `a.jpg.tif` parses and displays correctly.
@@ -205,7 +205,7 @@ The canonical name is the Tag's identity.
 
 ### Image identity and discovery
 
-- An argument path is resolved with `realpath`. It is valid when the resolved path is inside the repository and its extension is configured.
+- An argument path is resolved with `realpath`. It is valid when the resolved path is inside the repository and its final dot-separated extension is configured. Discovery therefore matches `a.foo.jpg` when `jpg` is configured.
 - Discovery scans the repository, skipping hidden files and directories, the metadata directory, and the View root when it is inside the repository.
 - Paths stored in the tag store are relative to the repository root.
 
@@ -213,13 +213,13 @@ The canonical name is the Tag's identity.
 
 Parsers are tried in order:
 
-1. **Normalized**: a leading `YYYY-MM-DD` date — month and day always two digits — with an optional collection letter, a hyphen, and digits for the frame; the Reference name is `<prefix>-<frame>`.
+1. **Normalized**: a leading `YYYY-MM-DD` date — month and day always two digits — with optional collection letters, a hyphen, and digits for the frame; the Reference name is `<prefix>-<frame>`.
 2. **Indexed**: leading letters followed by digit groups separated by optional `-` or `_`; the Reference name is the digits with separators removed.
 3. **Irregular**: the whole basename.
 
-The optional collection letter distinguishes collections that share a date, such as separate rolls of film. A Reference name identifies one photograph conceptually. Multiple Images may share it: they are that photograph's forms, distinguished by file type (the extension) and by the note section after the frame. A note never changes the Reference name. Dates with a single-digit month or day do not match the Normalized parser and fall through to the Indexed or Irregular parser.
+The optional collection letters distinguish collections that share a date, such as separate rolls of film. A Reference name identifies one photograph conceptually. Multiple Images may share it: they are that photograph's forms, distinguished by file type (the extension) and by the note section after the frame. A note never changes the Reference name. Dates with a single-digit month or day do not match the Normalized parser and fall through to the Indexed or Irregular parser.
 
-The extension is everything after the first dot in the basename. Reference path = parent directory + Reference name. Sidecars are other discovered images in the same directory with an equal Reference path. Indexed-parser collisions are accepted silently and reported by `doctor`.
+For a Reference name, the extension is everything after the first dot in the basename, so `a.foo.jpg` and `a.jpg` share the Reference name `a`. Discovery is separate: it matches the final dot-separated extension against the configured list. Reference path = parent directory + Reference name. Sidecars are other discovered images in the same directory with an equal Reference path. Indexed-parser collisions are accepted silently and reported by `doctor`.
 
 ### Derived view
 
@@ -243,7 +243,7 @@ The extension is everything after the first dot in the basename. Reference path 
 - `flow sync`: render and repair the view; report missing images; never edit the tag store.
 - `flow prune [PATH]`: remove memberships for missing images, optionally scoped to a repository-relative path prefix; never remove Tags; re-render.
 - `flow doctor`: read-only; report missing images, dangling or incorrect links, unexpected tag directories, Reference-name collisions, and duplicate canonical Tags; end with the fixing command for each category.
-- `flow rename [-d|--dry-run] [-o|--omit-prefix] [--index] [PREFIX_PATH] PATH...`: operate on real files only, never view links. Prefix comes from the parent directory unless an explicit prefix path is given, and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by a collection letter. Normalize builds `<prefix>-<frame><notes><ext>`, lowercased. Index builds `<prefix>-<padded index>-<sanitized note><ext>`. Refuse the whole batch if any target exists. Dry-run prints `mv` commands. Tag-agnostic: never changes the tag store or view.
+- `flow rename [-d|--dry-run] [-o|--omit-prefix] [--index] [PREFIX_PATH] PATH...`: operate on real files only, never view links. Prefix comes from the parent directory unless an explicit prefix path is given, and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by collection letters. Normalize builds `<prefix>-<frame><notes><ext>`, lowercased. Index builds `<prefix>-<padded index>-<sanitized note><ext>`. Refuse the whole batch if any target exists. Dry-run prints `mv` commands. Tag-agnostic: never changes the tag store or view.
 - Exit code 0 on success, 1 on user error. Errors print to standard error.
 
 ### Related ADRs

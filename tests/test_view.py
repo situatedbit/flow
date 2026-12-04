@@ -261,10 +261,10 @@ def test_unrelated_forms_appear_under_the_sidecars_directory(
 ) -> None:
     original = make_image(repository, "2019/2019-07-04a-001.jpg")
     sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
-    assert (
-        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.jpg"
     )
+    assert result.returncode == 0, result.stderr
 
     render(repository)
 
@@ -277,15 +277,36 @@ def test_unrelated_forms_appear_under_the_sidecars_directory(
     }
 
 
+def test_a_multi_part_extension_is_discovered_as_a_sidecar(
+    repository: Path,
+) -> None:
+    original = make_image(repository, "2019/2019-07-04a-001.jpg")
+    sidecar = make_image(repository, "2019/2019-07-04a-001.foo.jpg")
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.jpg"
+    )
+    assert result.returncode == 0, result.stderr
+
+    render(repository)
+
+    directory = tag_directory(repository, "trees")
+    assert link_targets(directory) == {
+        "2019-07-04a-001.jpg": str(original.resolve()),
+    }
+    assert link_targets(directory / "sidecars") == {
+        "2019-07-04a-001.foo.jpg": str(sidecar.resolve()),
+    }
+
+
 def test_sidecars_directory_is_absent_without_related_forms(
     repository: Path,
 ) -> None:
     make_image(repository, "a/photo.jpg")
     make_image(repository, "b/photo.jpg")
-    assert (
-        run_flow(repository, "tag", "trees", "a/photo.jpg", "b/photo.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "a/photo.jpg", "b/photo.jpg"
     )
+    assert result.returncode == 0, result.stderr
 
     render(repository)
 
@@ -295,10 +316,10 @@ def test_sidecars_directory_is_absent_without_related_forms(
 def test_sidecars_do_not_cross_directories(repository: Path) -> None:
     make_image(repository, "a/2019-07-04a-001.jpg")
     make_image(repository, "b/2019-07-04a-001.tif")
-    assert (
-        run_flow(repository, "tag", "trees", "a/2019-07-04a-001.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "a/2019-07-04a-001.jpg"
     )
+    assert result.returncode == 0, result.stderr
 
     render(repository)
 
@@ -309,10 +330,10 @@ def test_metadata_files_are_never_sidecars(repository: Path) -> None:
     make_image(repository, "2019/2019-07-04a-001.jpg")
     make_image(repository, "2019/2019-07-04a-001.xmp")
     make_image(repository, "2019/2019-07-04a-001.json")
-    assert (
-        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.jpg"
     )
+    assert result.returncode == 0, result.stderr
 
     render(repository)
 
@@ -322,17 +343,17 @@ def test_metadata_files_are_never_sidecars(repository: Path) -> None:
 def test_tagging_a_sidecar_removes_it_from_sidecars(repository: Path) -> None:
     original = make_image(repository, "2019/2019-07-04a-001.jpg")
     sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
-    assert (
-        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.jpg"
     )
+    assert result.returncode == 0, result.stderr
     render(repository)
     assert (tag_directory(repository, "trees") / "sidecars").is_dir()
 
-    assert (
-        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.tif").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.tif"
     )
+    assert result.returncode == 0, result.stderr
     render(repository)
 
     directory = tag_directory(repository, "trees")
@@ -348,14 +369,14 @@ def test_tags_bind_to_individual_images_not_reference_paths(
 ) -> None:
     original = make_image(repository, "2019/2019-07-04a-001.jpg")
     sidecar = make_image(repository, "2019/2019-07-04a-001.tif")
-    assert (
-        run_flow(repository, "tag", "trees", "2019/2019-07-04a-001.jpg").returncode
-        == 0
+    result = run_flow(
+        repository, "tag", "trees", "2019/2019-07-04a-001.jpg"
     )
-    assert (
-        run_flow(repository, "tag", "abstract", "2019/2019-07-04a-001.tif").returncode
-        == 0
+    assert result.returncode == 0, result.stderr
+    result = run_flow(
+        repository, "tag", "abstract", "2019/2019-07-04a-001.tif"
     )
+    assert result.returncode == 0, result.stderr
 
     render(repository)
 

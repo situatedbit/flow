@@ -17,11 +17,11 @@ A single, flat name applied to any number of images. Tags never contain other ta
 _Avoid_: Label, keyword, category, hierarchy, tag path
 
 **Prefix**:
-The `YYYY-MM-DD` date, optionally followed by a collection letter, taken from an image's parent directory and used as the leading part of a conventional filename. Month and day are always two digits.
+The `YYYY-MM-DD` date, optionally followed by collection letters, taken from an image's parent directory and used as the leading part of a conventional filename. Month and day are always two digits.
 _Avoid_: Date, date stamp, timestamp
 
 **Collection letter**:
-The optional lowercase letter after a Prefix's date that distinguishes collections sharing that date, such as separate rolls of film.
+One or more optional lowercase letters after a Prefix's date that distinguish collections sharing that date, such as separate rolls of film.
 _Avoid_: Suffix, roll number, batch letter
 
 **Reference name**:

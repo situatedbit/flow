@@ -7,7 +7,7 @@
 **Status:** ready-for-agent
 
 - [ ] `flow rename PATH...` normalizes files using the parent directory's Prefix by default, or an explicit prefix path when supplied.
-- [ ] The Prefix must be `YYYY-MM-DD` with two-digit month and day, optionally followed by a collection letter; an invalid Prefix aborts the batch.
+- [ ] The Prefix must be `YYYY-MM-DD` with two-digit month and day, optionally followed by collection letters; an invalid Prefix aborts the batch.
 - [ ] The default `normalize` action produces `<prefix>-<frame><notes><ext>`, lowercased.
 - [ ] `--index` produces `<prefix>-<padded index>-<sanitized note><ext>`, with padding based on the batch size and the documented sanitization rules.
 - [ ] `--omit-prefix` removes the Prefix from the result.
