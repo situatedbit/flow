@@ -230,13 +230,13 @@ The extension is everything after the first dot in the basename. Reference path 
 - Every link is absolute and targets the real path of the original image.
 - Link names use the image basename. When two or more displayed images in one directory share a basename, each is named by its repository-relative path with `/` replaced by `-`, extension preserved. Root-level images therefore keep their basename. Remaining ties receive `-2`, `-3`, … in sorted path order.
 - The View root is fully derived: `sync` removes tag directories absent from the tag store, repairs links, deletes dangling links, and restores the external pointer.
-- Mutating commands update the affected parts of the view immediately; `sync` is the full repair path.
+- The tag store is the source of truth. `tag` and `untag` do not render the view; run `flow sync` to create or update it. `sync` is the full repair path.
 
 ### Command contracts
 
 - `flow init [PATH]`: create the metadata directory, default config, empty tag store, default view root, and external pointer when needed. Refuse if the metadata directory exists.
-- `flow tag NAME PATH...`: resolve all paths first; create the Tag if needed; apply to every image; update `applied_at` only if at least one membership is new; re-render affected view directories. All-or-nothing.
-- `flow untag NAME PATH...`: resolve all paths; error if the Tag or a membership does not exist; remove memberships; re-render. All-or-nothing.
+- `flow tag NAME PATH...`: resolve all paths first; create the Tag if needed; apply to every image; update `applied_at` only if at least one membership is new. It does not render the view; run `flow sync` to update it. All-or-nothing.
+- `flow untag NAME PATH...`: resolve all paths; error if the Tag or a membership does not exist; remove memberships. It does not render the view; run `flow sync` to update it. All-or-nothing.
 - `flow tag --rename OLD NEW`: canonicalize both; fail if OLD is absent or NEW exists; move the entry and preserve `applied_at`.
 - `flow tag --delete NAME`: fail if absent; remove the entry and its view directory.
 - `flow tags [--json]`: print `name<TAB>count`, sorted, or a JSON object keyed by name with counts.
@@ -259,6 +259,7 @@ The extension is everything after the first dot in the basename. Reference path 
 - **One seam: the CLI.** Tests create a temporary Image repository on disk, invoke the `flow` executable as a subprocess, and assert exit codes, standard error, the resulting config and tag store, and the Derived view's directory shape and symlink targets. Tests must inspect `readlink`/`lstat` results rather than only asserting that a link exists.
 - **What makes a good test:** it asserts externally observable behaviour — the filesystem after a command, the JSON contract, exit status, and the user-facing error text. It does not import internal modules to assert private state or call private methods.
 - **Pure-function tests:** tag canonicalization, the three reference-name parsers, extension splitting, and collision naming get table-driven unit tests, including the PhotoFS examples, the two-digit date rule (single-digit month/day cases must fall through), and collection-letter cases, because a CLI round-trip would obscure the rule. These do not add an architectural seam.
+- **View renderer tests:** until `flow sync` provides the CLI entry point, the renderer is exercised directly; once `sync` lands, its behaviour is covered at the CLI seam.
 - **Coverage expectations:** every command contract, every all-or-nothing guarantee, the discovery failure message, view repair/removal, symlink target correctness, rename collision refusal, and `doctor`'s report categories.
 - **Prior art:** none. This is the first test suite; it establishes pytest and temporary-directory fixtures as the convention.
 - **Isolation:** each test owns its temporary repository and never touches the real home directory. External View roots are tested inside the temporary tree.

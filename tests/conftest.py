@@ -53,6 +53,17 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def make_image(root: Path, relative: str) -> Path:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"image")
+    return path
+
+
+def tag_store_data(root: Path) -> dict:
+    return read_json(root / ".flow" / "tags.json")
+
+
 def write_tag_store(root: Path, tags: dict[str, int]) -> None:
     data = {
         "version": 1,

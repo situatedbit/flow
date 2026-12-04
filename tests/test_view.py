@@ -5,16 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from conftest import read_json, run_flow
+from conftest import make_image, run_flow, tag_store_data
 
-from flow.view import assign_link_names
-
-
-def make_image(root: Path, relative: str) -> Path:
-    path = root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"image")
-    return path
+from flow.repository import find_repository
+from flow.view import assign_link_names, render_view
 
 
 def tag_directory(repository: Path, tag: str) -> Path:
@@ -29,18 +23,40 @@ def link_targets(directory: Path) -> dict[str, str]:
     }
 
 
-def tag_store_data(root: Path) -> dict:
-    return read_json(root / ".flow" / "tags.json")
+def render(repository: Path) -> None:
+    render_view(find_repository(repository))
 
 
-def test_tag_creates_a_symlink_to_the_absolute_real_path(
+def test_tag_and_untag_do_not_render_the_view(repository: Path) -> None:
+    make_image(repository, "photo.jpg")
+
+    result = run_flow(repository, "tag", "trees", "photo.jpg")
+
+    assert result.returncode == 0, result.stderr
+    assert not (repository / ".flow" / "view" / "t").exists()
+
+    render(repository)
+    link = tag_directory(repository, "trees") / "photo.jpg"
+    assert link.is_symlink()
+
+    result = run_flow(repository, "untag", "trees", "photo.jpg")
+
+    assert result.returncode == 0, result.stderr
+    assert link.is_symlink()
+
+    render(repository)
+    assert not link.exists()
+    assert tag_directory(repository, "trees").is_dir()
+
+
+def test_rendering_creates_a_symlink_to_the_absolute_real_path(
     repository: Path,
 ) -> None:
     image = make_image(repository, "sub/photo.jpg")
+    assert run_flow(repository, "tag", "trees", "sub/photo.jpg").returncode == 0
 
-    result = run_flow(repository, "tag", "trees", "sub/photo.jpg")
+    render(repository)
 
-    assert result.returncode == 0, result.stderr
     link = tag_directory(repository, "trees") / "photo.jpg"
     assert stat.S_ISLNK(link.lstat().st_mode)
     assert os.readlink(link) == str(image.resolve())
@@ -54,6 +70,8 @@ def test_view_contains_a_directory_for_every_tag(
     make_image(repository, "b.jpg")
     assert run_flow(repository, "tag", "trees", "a.jpg").returncode == 0
     assert run_flow(repository, "tag", "abstract", "b.jpg").returncode == 0
+
+    render(repository)
 
     tag_root = repository / ".flow" / "view" / "t"
 
@@ -69,23 +87,27 @@ def test_untag_removes_the_link_and_leaves_an_empty_tag_directory(
     make_image(repository, "a.jpg")
     make_image(repository, "b.jpg")
     assert run_flow(repository, "tag", "trees", "a.jpg", "b.jpg").returncode == 0
+    render(repository)
 
     result = run_flow(repository, "untag", "trees", "a.jpg", "b.jpg")
 
     assert result.returncode == 0, result.stderr
+    render(repository)
     directory = tag_directory(repository, "trees")
     assert directory.is_dir()
     assert list(directory.iterdir()) == []
 
 
-def test_untag_updates_only_the_affected_links(repository: Path) -> None:
+def test_untag_removes_only_the_affected_links(repository: Path) -> None:
     make_image(repository, "a.jpg")
     make_image(repository, "b.jpg")
     assert run_flow(repository, "tag", "trees", "a.jpg", "b.jpg").returncode == 0
+    render(repository)
 
     result = run_flow(repository, "untag", "trees", "a.jpg")
 
     assert result.returncode == 0, result.stderr
+    render(repository)
     directory = tag_directory(repository, "trees")
     assert sorted(entry.name for entry in directory.iterdir()) == ["b.jpg"]
 
@@ -99,6 +121,7 @@ def test_unique_basenames_keep_their_basename(repository: Path) -> None:
     )
 
     assert result.returncode == 0, result.stderr
+    render(repository)
     assert sorted(link_targets(tag_directory(repository, "trees"))) == [
         "other.jpg",
         "photo.jpg",
@@ -122,6 +145,7 @@ def test_colliding_basenames_use_the_repository_relative_path(
     )
 
     assert result.returncode == 0, result.stderr
+    render(repository)
     directory = tag_directory(repository, "trees")
     assert link_targets(directory) == {
         "photo.jpg": str(root_image.resolve()),
@@ -147,6 +171,7 @@ def test_remaining_ties_receive_suffixes_in_sorted_path_order(
     )
 
     assert result.returncode == 0, result.stderr
+    render(repository)
     assert link_targets(tag_directory(repository, "trees")) == {
         "a-photo.jpg": str(root_image.resolve()),
         "a-photo-2.jpg": str(a_image.resolve()),
@@ -171,8 +196,10 @@ def test_untagging_a_collision_group_restores_plain_names(
         ).returncode
         == 0
     )
+    render(repository)
 
     assert run_flow(repository, "untag", "trees", "b/photo.jpg").returncode == 0
+    render(repository)
     directory = tag_directory(repository, "trees")
     assert link_targets(directory) == {
         "photo.jpg": str(root_image.resolve()),
@@ -180,6 +207,7 @@ def test_untagging_a_collision_group_restores_plain_names(
     }
 
     assert run_flow(repository, "untag", "trees", "a/photo.jpg").returncode == 0
+    render(repository)
     assert link_targets(directory) == {
         "photo.jpg": str(root_image.resolve()),
     }
@@ -202,12 +230,12 @@ def test_collision_naming_is_deterministic_across_rebuilds(
         ).returncode
         == 0
     )
+    render(repository)
     first = link_targets(tag_directory(repository, "trees"))
 
     shutil.rmtree(tag_directory(repository, "trees"))
-    result = run_flow(repository, "tag", "trees", "photo.jpg")
+    render(repository)
 
-    assert result.returncode == 0, result.stderr
     assert link_targets(tag_directory(repository, "trees")) == first
 
 
@@ -216,6 +244,7 @@ def test_removing_or_moving_a_link_does_not_change_the_tag_store(
 ) -> None:
     make_image(repository, "photo.jpg")
     assert run_flow(repository, "tag", "trees", "photo.jpg").returncode == 0
+    render(repository)
     before = tag_store_data(repository)
     link = tag_directory(repository, "trees") / "photo.jpg"
 

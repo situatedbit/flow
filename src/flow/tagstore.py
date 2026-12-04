@@ -97,6 +97,12 @@ class TagStore:
     def counts(self) -> dict[str, int]:
         return {name: len(tag.images) for name, tag in self.tags.items()}
 
+    def members(self) -> dict[str, list[str]]:
+        """Return tag names and their image memberships, sorted by name."""
+        return {
+            name: list(tag.images) for name, tag in sorted(self.tags.items())
+        }
+
     def apply(self, name: str, images: list[str]) -> None:
         """Add memberships, creating the Tag and stamping new work."""
         tag = self.tags.setdefault(name, Tag())

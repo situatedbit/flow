@@ -6,6 +6,7 @@ import os
 import shutil
 from pathlib import Path
 
+from .filenames import basename, split_extension
 from .repository import Repository
 
 TAG_VIEW_DIR = "t"
@@ -22,12 +23,12 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
     ordered = sorted(set(images))
     groups: dict[str, list[str]] = {}
     for image in ordered:
-        groups.setdefault(_basename(image), []).append(image)
+        groups.setdefault(basename(image), []).append(image)
 
     provisional: dict[str, str] = {}
-    for basename, group in groups.items():
+    for base, group in groups.items():
         if len(group) == 1:
-            provisional[group[0]] = basename
+            provisional[group[0]] = base
         else:
             for image in group:
                 provisional[image] = image.replace("/", "-")
@@ -55,17 +56,17 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
 def render_view(repository: Repository) -> None:
     """Make the ``t/`` tree match the tag store."""
     tag_root = repository.view_root / TAG_VIEW_DIR
-    _ensure_directory(tag_root)
+    _settle(tag_root, directory=True)
 
-    tags = repository.tags.tags
+    members = repository.tags.members()
     for entry in sorted(tag_root.iterdir(), key=lambda path: path.name):
-        if entry.name not in tags:
-            _remove(entry)
+        if entry.name not in members:
+            _settle(entry, directory=False)
 
-    for name in sorted(tags):
+    for name, images in members.items():
         _render_tag_directory(
             tag_root / name,
-            tags[name].images,
+            images,
             repository.root,
         )
 
@@ -75,7 +76,7 @@ def _render_tag_directory(
     images: list[str],
     repository_root: Path,
 ) -> None:
-    _ensure_directory(directory)
+    _settle(directory, directory=True)
 
     desired = {
         link_name: (repository_root / image).resolve()
@@ -85,38 +86,43 @@ def _render_tag_directory(
     for entry in sorted(directory.iterdir(), key=lambda path: path.name):
         target = desired.pop(entry.name, None)
         if target is None:
-            _remove(entry)
+            _settle(entry, directory=False)
             continue
         if entry.is_symlink() and os.readlink(entry) == str(target):
             continue
-        _remove(entry)
+        _settle(entry, directory=False)
         entry.symlink_to(target)
 
     for link_name, target in sorted(desired.items()):
         (directory / link_name).symlink_to(target)
 
 
-def _basename(image: str) -> str:
-    return image.rsplit("/", 1)[-1]
-
-
 def _split_for_suffix(image: str, name: str) -> tuple[str, str]:
-    basename = _basename(image)
-    dot = basename.find(".")
-    if dot == -1:
+    _, extension = split_extension(basename(image))
+    if not extension:
         return name, ""
-    extension = basename[dot:]
     return name[: -len(extension)], extension
 
 
-def _ensure_directory(path: Path) -> None:
-    if path.is_symlink() or (path.exists() and not path.is_dir()):
+def _settle(path: Path, *, directory: bool) -> None:
+    """Ensure ``path`` is a directory, or remove it when it is not wanted."""
+    if directory:
+        if _is_directory(path):
+            return
+        if path.exists() or path.is_symlink():
+            _remove(path)
+        path.mkdir(parents=True, exist_ok=True)
+        return
+    if path.exists() or path.is_symlink():
         _remove(path)
-    path.mkdir(parents=True, exist_ok=True)
+
+
+def _is_directory(path: Path) -> bool:
+    return not path.is_symlink() and path.is_dir()
 
 
 def _remove(path: Path) -> None:
-    if path.is_symlink() or not path.is_dir():
-        path.unlink()
-    else:
+    if _is_directory(path):
         shutil.rmtree(path)
+    else:
+        path.unlink()

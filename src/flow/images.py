@@ -7,14 +7,8 @@ from pathlib import Path
 
 from .config import METADATA_DIR
 from .errors import FlowError
+from .filenames import extension_of
 from .repository import Repository
-
-
-def extension_of(filename: str) -> str:
-    """Return the lowercased extension after the first dot, without the dot."""
-    if "." not in filename:
-        return ""
-    return filename.split(".", 1)[1].lower()
 
 
 def resolve_image_paths(repository: Repository, paths: list[str]) -> list[str]:

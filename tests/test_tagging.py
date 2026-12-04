@@ -1,18 +1,13 @@
 import json
 from pathlib import Path
 
-from conftest import DEFAULT_TAGS, read_json, run_flow
-
-
-def make_image(root: Path, relative: str) -> Path:
-    path = root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"image")
-    return path
-
-
-def tag_store_data(root: Path) -> dict:
-    return read_json(root / ".flow" / "tags.json")
+from conftest import (
+    DEFAULT_TAGS,
+    make_image,
+    read_json,
+    run_flow,
+    tag_store_data,
+)
 
 
 def tags_of(root: Path) -> dict:
@@ -185,9 +180,11 @@ def test_untag_removes_memberships_and_keeps_an_empty_tag(
 
 
 def test_untag_resolves_view_links(repository: Path) -> None:
-    make_image(repository, "sub/photo.jpg")
+    original = make_image(repository, "sub/photo.jpg")
     assert run_flow(repository, "tag", "trees", "sub/photo.jpg").returncode == 0
     link = repository / ".flow" / "view" / "t" / "trees" / "photo.jpg"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(original)
 
     result = run_flow(repository, "untag", "trees", str(link))
 

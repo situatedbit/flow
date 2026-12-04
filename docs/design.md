@@ -201,7 +201,7 @@ flow help | --help | --version
 
 ## Command behaviour
 
-- **`tag` / `untag`**: resolve every argument to a real path inside the repository; all-or-nothing. Create tags implicitly. Every mutating command updates the affected view links.
+- **`tag` / `untag`**: resolve every argument to a real path inside the repository; all-or-nothing. Create tags implicitly. They change only the tag store; run `flow sync` to update the view.
 - **`tags`**: list canonical name and image count, sorted, as `name<TAB>count`. `--json` for machine output.
 - **`sync`**: rebuild/repair the view from `tags.json`. Removes tag directories whose tag is absent from `tags.json`, removes stale and dangling links, restores the external pointer, and reports missing images. Never edits `tags.json`.
 - **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Updates the view afterwards.

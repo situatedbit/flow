@@ -12,7 +12,6 @@ from .errors import FlowError
 from .images import resolve_image_paths
 from .repository import Repository, find_repository, init_repository
 from .tagstore import canonicalize_tag_name
-from .view import render_view
 
 
 class FlowArgumentParser(argparse.ArgumentParser):
@@ -103,7 +102,6 @@ def command_tag(repository: Repository, name: str, paths: list[str]) -> int:
     images = resolve_image_paths(repository, paths)
     repository.tags.apply(canonical, images)
     repository.tags.save(repository.root)
-    render_view(repository)
     return 0
 
 
@@ -112,5 +110,4 @@ def command_untag(repository: Repository, name: str, paths: list[str]) -> int:
     images = resolve_image_paths(repository, paths)
     repository.tags.remove(canonical, images)
     repository.tags.save(repository.root)
-    render_view(repository)
     return 0
