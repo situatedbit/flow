@@ -8,7 +8,7 @@ The photographer has a directory tree of images and a creative process built on 
 
 ## Solution
 
-Flow is a command-line tool that manages an image repository. Images stay where they are. Tags and their image memberships live in a small JSON file inside the repository. Every mutating command repairs a derived view: a tree of native, absolute symlinks under `t/` and `recent/` that presents images by tag, with sidecars grouped beneath each tagged image. The view is read-only and disposable; the CLI is the only way to change tags. Specs and tickets for this work live under `.scratch/flow-core/`.
+Flow is a command-line tool that manages an image repository. Images stay where they are. Tags and their image memberships live in a small JSON file inside the repository. Commands that edit that model change only the tag store; `flow sync` repairs a derived view: a tree of native, absolute symlinks under `t/` and `recent/` that presents images by tag, with sidecars grouped beneath each tagged image. The view is read-only and disposable; the CLI is the only way to change tags. Specs and tickets for this work live under `.scratch/flow-core/`.
 
 ## User Stories
 
@@ -54,7 +54,7 @@ Flow is a command-line tool that manages an image repository. Images stay where 
 35. As a photographer, I want `flow tag --rename OLD NEW` to move all memberships and preserve recency, so that I can refine my vocabulary without losing work.
 36. As a photographer, I want renaming a Tag to fail if the new name already exists, so that two tags are never silently merged by accident.
 37. As a photographer, I want `flow tag --delete NAME` to remove an empty or non-empty Tag, so that I can retire vocabulary I no longer use.
-38. As a photographer, I want a deleted Tag's directory removed promptly, so that the Derived view never shows retired vocabulary.
+38. As a photographer, I want `flow sync` to remove a deleted Tag's directory, so that the Derived view never shows retired vocabulary once I update it.
 39. As a photographer, I want `flow tags` to list tag names and image counts sorted by name, so that I can inspect the tag model from a terminal.
 40. As a photographer, I want `flow tags --json`, so that scripts can consume the tag inventory.
 41. As a photographer, I want empty Tags listed with a count of zero, so that I can see the full vocabulary.
@@ -103,7 +103,7 @@ Flow is a command-line tool that manages an image repository. Images stay where 
 75. As a photographer, I want `flow prune` to remove memberships whose image files no longer exist, so that the tag store reflects reality.
 76. As a photographer, I want `flow prune [PATH]` to limit pruning to a path prefix, so that I can clean part of a large repository.
 77. As a photographer, I want pruning to leave Tags in place, so that vocabulary decisions remain mine.
-78. As a photographer, I want pruning to update the Derived view, so that missing images disappear immediately.
+78. As a photographer, I want pruning to change only the tag store, so that model edits and view updates stay separate and I can choose when to run `flow sync`.
 79. As a photographer, I want `flow doctor` to be read-only, so that diagnosis can never change my data.
 80. As a photographer, I want `doctor` to report memberships whose files are missing, so that I know what `prune` would remove.
 81. As a photographer, I want `doctor` to report dangling or incorrect view links, so that I know what `sync` would repair.
@@ -230,18 +230,18 @@ For a Reference name, the extension is everything after the first dot in the bas
 - Every link is absolute and targets the real path of the original image.
 - Link names use the image basename. When two or more displayed images in one directory share a basename, each is named by its repository-relative path with `/` replaced by `-`, extension preserved. Root-level images therefore keep their basename. Remaining ties receive `-2`, `-3`, … in sorted path order.
 - The View root is fully derived: `sync` removes tag directories absent from the tag store, repairs links, deletes dangling links, and restores the external pointer.
-- The tag store is the source of truth. `tag` and `untag` do not render the view; run `flow sync` to create or update it. `sync` is the full repair path.
+- The tag store is the source of truth. Commands that edit it (`tag`, `untag`, `tag --rename`, `tag --delete`, and `prune`) do not render the view; run `flow sync` to create or update it. `sync` is the only command that writes the view and the full repair path.
 
 ### Command contracts
 
 - `flow init [PATH]`: create the metadata directory, default config, empty tag store, default view root, and external pointer when needed. Refuse if the metadata directory exists.
 - `flow tag NAME PATH...`: resolve all paths first; create the Tag if needed; apply to every image; update `applied_at` only if at least one membership is new. It does not render the view; run `flow sync` to update it. All-or-nothing.
 - `flow untag NAME PATH...`: resolve all paths; error if the Tag or a membership does not exist; remove memberships. It does not render the view; run `flow sync` to update it. All-or-nothing.
-- `flow tag --rename OLD NEW`: canonicalize both; fail if OLD is absent or NEW exists; move the entry and preserve `applied_at`.
-- `flow tag --delete NAME`: fail if absent; remove the entry and its view directory.
+- `flow tag --rename OLD NEW`: canonicalize both; fail if OLD is absent or NEW exists; move the entry and preserve `applied_at`. It does not render the view; run `flow sync` to update it.
+- `flow tag --delete NAME`: fail if absent; remove the entry. It does not render the view; run `flow sync` to update it.
 - `flow tags [--json]`: print `name<TAB>count`, sorted, or a JSON object keyed by name with counts.
 - `flow sync`: render and repair the view; report missing images; never edit the tag store.
-- `flow prune [PATH]`: remove memberships for missing images, optionally scoped to a repository-relative path prefix; never remove Tags; re-render.
+- `flow prune [PATH]`: remove memberships for missing images, optionally scoped to a repository-relative path prefix; never remove Tags. It does not render the view; run `flow sync` to update it.
 - `flow doctor`: read-only; report missing images, dangling or incorrect links, unexpected tag directories, Reference-name collisions, and duplicate canonical Tags; end with the fixing command for each category.
 - `flow rename [-d|--dry-run] [-o|--omit-prefix] [--index] [PREFIX_PATH] PATH...`: operate on real files only, never view links. Prefix comes from the parent directory unless an explicit prefix path is given, and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by collection letters. Normalize builds `<prefix>-<frame><notes><ext>`, lowercased. Index builds `<prefix>-<padded index>-<sanitized note><ext>`. Refuse the whole batch if any target exists. Dry-run prints `mv` commands. Tag-agnostic: never changes the tag store or view.
 - Exit code 0 on success, 1 on user error. Errors print to standard error.

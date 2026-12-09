@@ -12,7 +12,6 @@ from .errors import FlowError
 from .images import resolve_image_paths
 from .repository import Repository, find_repository, init_repository
 from .tagstore import canonicalize_tag_name
-from .view import remove_tag_directories, rename_tag_directories
 
 
 class FlowArgumentParser(argparse.ArgumentParser):
@@ -140,7 +139,6 @@ def command_rename_tag(repository: Repository, old: str, new: str) -> int:
     new_name = canonicalize_tag_name(new)
     repository.tags.rename(old_name, new_name)
     repository.tags.save(repository.root)
-    rename_tag_directories(repository, old_name, new_name)
     return 0
 
 
@@ -148,7 +146,6 @@ def command_delete_tag(repository: Repository, name: str) -> int:
     canonical = canonicalize_tag_name(name)
     repository.tags.delete(canonical)
     repository.tags.save(repository.root)
-    remove_tag_directories(repository, canonical)
     return 0
 
 

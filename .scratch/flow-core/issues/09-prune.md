@@ -9,6 +9,6 @@
 - [ ] `flow prune` removes memberships whose image files are missing across the whole repository.
 - [ ] `flow prune [PATH]` limits removal to repository-relative paths under that prefix.
 - [ ] Pruning never deletes a Tag, even when its last membership is removed.
-- [ ] The tag store is written atomically and the affected `t/` and `recent/` directories are updated immediately.
+- [ ] The tag store is written atomically; the Derived view is left untouched and updated by `flow sync`.
 - [ ] A prune with nothing to remove succeeds without changing the store.
-- [ ] Tests cover whole-repository pruning, scoped pruning, Tag retention, and the resulting view.
+- [ ] Tests cover whole-repository pruning, scoped pruning, Tag retention, and the view staying stale until sync.

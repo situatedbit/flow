@@ -16,7 +16,7 @@ Kept from photofs:
 Deliberately replaced:
 
 - MySQL with `.flow/tags.json`;
-- FUSE with native symlinks, so the view is read-only and CLI-mutated (ADR 0001);
+- FUSE with native symlinks, so the view is read-only and rebuilt only by `flow sync` (ADR 0001);
 - the `/o` mirror and `tags-applied` view, which only paid for themselves in FUSE;
 - co-tag permutation directories; v1 renders single-level tag directories.
 
@@ -170,6 +170,7 @@ Tags bind to individual images, never to reference paths. An untagged sidecar ap
 ```
 
 - Only single-level tag directories: no co-tag intersections, no `tags-applied`, no `/o` mirror, no `stats` files.
+- Only `flow sync` writes the view. Commands that edit the tag model leave it untouched.
 - Empty tags appear under `t/` as empty directories.
 - `recent/` contains the `recent_tag_count` tags with the newest non-null `applied_at`, newest first. Tags never applied do not appear.
 - Links point at absolute real paths of the original images.
@@ -202,10 +203,10 @@ flow help | --help | --version
 ## Command behaviour
 
 - **`tag` / `untag`**: resolve every argument to a real path inside the repository; all-or-nothing. Create tags implicitly. They change only the tag store; run `flow sync` to update the view.
-- **`tag --rename OLD NEW` / `tag --delete NAME`**: canonicalize both names before acting. Rename moves the Tag's memberships and preserves `applied_at`; it fails when OLD is absent or NEW exists. Delete removes the Tag and all its memberships; it fails when the Tag is absent. Both update the affected `t/` and `recent/` directories immediately, leaving unrelated tag directories alone.
+- **`tag --rename OLD NEW` / `tag --delete NAME`**: canonicalize both names before acting. Rename moves the Tag's memberships and preserves `applied_at`; it fails when OLD is absent or NEW exists. Delete removes the Tag and all its memberships; it fails when the Tag is absent. Both change only the tag store; run `flow sync` to update the view.
 - **`tags`**: list canonical name and image count, sorted, as `name<TAB>count`. `--json` for machine output.
 - **`sync`**: rebuild/repair the view from `tags.json`. Removes tag directories whose tag is absent from `tags.json`, removes stale and dangling links, restores the external pointer, and reports missing images. Never edits `tags.json`.
-- **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Updates the view afterwards.
+- **`prune [PATH]`**: remove bindings whose images no longer exist, optionally limited to a path prefix. Never deletes tags. Changes only the tag store; run `flow sync` afterwards.
 - **`doctor`**: read-only. Reports missing images, dangling links, tag directories not in `tags.json`, reference-name collisions, and duplicate canonical tags in `tags.json`. Ends with the command that would fix each finding.
 - **`rename`**: tag-agnostic; does not touch `tags.json` or the view. Accepts real files only; a derived-view link is rejected because renaming through a link is ambiguous. Prefix comes from the parent directory (or an explicit prefix path) and must be `YYYY-MM-DD` with two-digit month and day, optionally followed by collection letters. `normalize` is the default action; `--index` prepends a zero-padded index and sanitizes the name. Lowercases the result. Refuses the whole batch if any target exists. Prints `mv` commands with `--dry-run`.
 
