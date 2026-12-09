@@ -103,6 +103,22 @@ class TagStore:
             name: list(tag.images) for name, tag in sorted(self.tags.items())
         }
 
+    def recent(self, limit: int) -> list[str]:
+        """Return applied Tag names, newest first, up to ``limit``.
+
+        Timestamps are compared as parsed instants, so equivalent ISO 8601
+        spellings order correctly. Ties are ordered by name.
+        """
+        if limit <= 0:
+            return []
+        applied = [
+            (name, _applied_at_instant(tag.applied_at))
+            for name, tag in self.tags.items()
+            if tag.applied_at is not None
+        ]
+        applied.sort(key=lambda item: (-item[1], item[0]))
+        return [name for name, _ in applied[:limit]]
+
     def apply(self, name: str, images: list[str]) -> None:
         """Add memberships, creating the Tag and stamping new work."""
         tag = self.tags.setdefault(name, Tag())
@@ -123,6 +139,17 @@ class TagStore:
             )
         removed = set(images)
         tag.images = [image for image in tag.images if image not in removed]
+
+
+def _applied_at_instant(value: str) -> float:
+    """Return an ``applied_at`` string as a UTC timestamp."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise FlowError(f"Invalid applied_at timestamp: {value!r}") from error
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
 
 
 def utc_now() -> str:

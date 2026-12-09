@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from flow.tagstore import TAGS_VERSION, Tag
+
 FLOW = Path(sys.executable).with_name("flow")
 
 DEFAULT_CONFIG = {
@@ -64,17 +66,20 @@ def tag_store_data(root: Path) -> dict:
     return read_json(root / ".flow" / "tags.json")
 
 
-def write_tag_store(root: Path, tags: dict[str, int]) -> None:
-    data = {
-        "version": 1,
-        "tags": {
-            name: {
-                "applied_at": None,
-                "images": [f"image-{index}.jpg" for index in range(count)],
-            }
-            for name, count in tags.items()
-        },
-    }
+def write_tag_store(root: Path, tags: dict[str, int | Tag]) -> None:
+    """Write a tag store, with either an image count or an explicit Tag."""
+    entries = {}
+    for name, value in tags.items():
+        tag = (
+            Tag(images=[f"image-{index}.jpg" for index in range(value)])
+            if isinstance(value, int)
+            else value
+        )
+        entries[name] = {
+            "applied_at": tag.applied_at,
+            "images": sorted(tag.images),
+        }
+    data = {"version": TAGS_VERSION, "tags": entries}
     (root / ".flow" / "tags.json").write_text(
         json.dumps(data, indent=2) + "\n", encoding="utf-8"
     )

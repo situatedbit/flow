@@ -6,10 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from conftest import make_image, read_json, run_flow, tag_store_data
+from conftest import (
+    make_image,
+    read_json,
+    run_flow,
+    tag_store_data,
+    write_tag_store,
+)
 
 from flow.repository import find_repository
-from flow.view import assign_link_names, recent_tag_names, render_view
+from flow.tagstore import Tag
+from flow.view import assign_link_names, render_view
 
 
 def tag_directory(repository: Path, tag: str) -> Path:
@@ -27,23 +34,7 @@ def recent_names(repository: Path) -> list[str]:
 
 def recent_order(repository: Path) -> list[str]:
     found = find_repository(repository)
-    return recent_tag_names(found.tags, found.config.recent_tag_count)
-
-
-def write_tags(
-    repository: Path,
-    tags: dict[str, tuple[str | None, list[str]]],
-) -> None:
-    data = {
-        "version": 1,
-        "tags": {
-            name: {"applied_at": applied_at, "images": sorted(images)}
-            for name, (applied_at, images) in tags.items()
-        },
-    }
-    (repository / ".flow" / "tags.json").write_text(
-        json.dumps(data, indent=2) + "\n", encoding="utf-8"
-    )
+    return found.tags.recent(found.config.recent_tag_count)
 
 
 def set_recent_tag_count(repository: Path, count: int) -> None:
@@ -483,13 +474,13 @@ def test_assign_link_names(images: list[str], expected: dict[str, str]) -> None:
 def test_recent_contains_only_applied_tags_within_the_limit(
     repository: Path,
 ) -> None:
-    write_tags(
+    write_tag_store(
         repository,
         {
-            "older": ("2020-01-01T00:00:00Z", []),
-            "middle": ("2020-01-02T00:00:00Z", []),
-            "newer": ("2020-01-03T00:00:00Z", []),
-            "never-applied": (None, []),
+            "older": Tag("2020-01-01T00:00:00Z"),
+            "middle": Tag("2020-01-02T00:00:00Z"),
+            "newer": Tag("2020-01-03T00:00:00Z"),
+            "never-applied": Tag(),
         },
     )
     set_recent_tag_count(repository, 2)
@@ -499,31 +490,46 @@ def test_recent_contains_only_applied_tags_within_the_limit(
     assert recent_names(repository) == ["middle", "newer"]
 
 
-def test_recent_tag_names_orders_newest_first_and_breaks_ties_by_name(
+def test_recent_orders_newest_first_and_breaks_ties_by_name(
     repository: Path,
 ) -> None:
-    write_tags(
+    write_tag_store(
         repository,
         {
-            "newest": ("2020-01-04T00:00:00Z", []),
-            "b-tie": ("2020-01-02T00:00:00Z", []),
-            "a-tie": ("2020-01-02T00:00:00Z", []),
-            "oldest": ("2020-01-01T00:00:00Z", []),
+            "newest": Tag("2020-01-04T00:00:00Z"),
+            "b-tie": Tag("2020-01-02T00:00:00Z"),
+            "a-tie": Tag("2020-01-02T00:00:00Z"),
+            "oldest": Tag("2020-01-01T00:00:00Z"),
         },
     )
 
     assert recent_order(repository) == ["newest", "a-tie", "b-tie", "oldest"]
 
 
+def test_recent_compares_parsed_instants_not_timestamp_strings(
+    repository: Path,
+) -> None:
+    write_tag_store(
+        repository,
+        {
+            "fractional": Tag("2020-01-02T00:00:00.500Z"),
+            "offset": Tag("2020-01-01T23:00:00-01:00"),
+            "utc": Tag("2020-01-02T00:00:00Z"),
+        },
+    )
+
+    assert recent_order(repository) == ["fractional", "offset", "utc"]
+
+
 def test_changing_recent_tag_count_changes_the_rendered_set(
     repository: Path,
 ) -> None:
-    write_tags(
+    write_tag_store(
         repository,
         {
-            "older": ("2020-01-01T00:00:00Z", []),
-            "middle": ("2020-01-02T00:00:00Z", []),
-            "newer": ("2020-01-03T00:00:00Z", []),
+            "older": Tag("2020-01-01T00:00:00Z"),
+            "middle": Tag("2020-01-02T00:00:00Z"),
+            "newer": Tag("2020-01-03T00:00:00Z"),
         },
     )
     set_recent_tag_count(repository, 3)
@@ -541,11 +547,11 @@ def test_changing_recent_tag_count_changes_the_rendered_set(
 def test_an_empty_tag_with_a_past_application_remains_eligible(
     repository: Path,
 ) -> None:
-    write_tags(
+    write_tag_store(
         repository,
         {
-            "retired": ("2020-01-01T00:00:00Z", []),
-            "current": ("2020-01-02T00:00:00Z", []),
+            "retired": Tag("2020-01-01T00:00:00Z"),
+            "current": Tag("2020-01-02T00:00:00Z"),
         },
     )
     set_recent_tag_count(repository, 2)
@@ -562,10 +568,10 @@ def test_recent_directories_mirror_tag_links_and_sidecars(
     root_image = make_image(repository, "photo.jpg")
     a_image = make_image(repository, "a/photo.jpg")
     sidecar = make_image(repository, "a/photo.tif")
-    write_tags(
+    write_tag_store(
         repository,
         {
-            "trees": (
+            "trees": Tag(
                 "2020-01-01T00:00:00Z",
                 ["photo.jpg", "a/photo.jpg"],
             ),

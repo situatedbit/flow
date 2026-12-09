@@ -15,4 +15,4 @@
 
 ## Comments
 
-- Built over the range `main..feat-05-recent-view`: `recent_tag_names` selects by `applied_at` in `src/flow/view.py`, the renderer now produces both `t/` and `recent/` through shared tag-tree code, and `tests/test_view.py` covers ordering, ties, the limit, never-applied exclusion, empty Tags with a past application, config changes, and link/sidecar parity with `t/`.
+- Built over the range `main..feat-05-recent-view`: `TagStore.recent` selects by parsed `applied_at` instants in `src/flow/tagstore.py`, the renderer produces both `t/` and `recent/` through shared tag-tree code in `src/flow/view.py`, and `tests/test_view.py` covers ordering, ties, timestamp spellings, the limit, never-applied exclusion, empty Tags with a past application, config changes, and link/sidecar parity with `t/`.
