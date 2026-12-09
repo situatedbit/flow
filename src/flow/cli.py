@@ -12,6 +12,7 @@ from .errors import FlowError
 from .images import resolve_image_paths
 from .repository import Repository, find_repository, init_repository
 from .tagstore import canonicalize_tag_name
+from .view import remove_tag_directories, rename_tag_directories
 
 
 class FlowArgumentParser(argparse.ArgumentParser):
@@ -48,9 +49,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="emit the tag inventory as JSON"
     )
 
-    tag = commands.add_parser("tag", help="apply a tag to images")
-    tag.add_argument("name", metavar="NAME")
-    tag.add_argument("paths", metavar="PATH", nargs="+")
+    tag = commands.add_parser("tag", help="apply, rename, or delete a tag")
+    tag.add_argument(
+        "--rename",
+        nargs=2,
+        metavar=("OLD", "NEW"),
+        help="rename OLD to NEW, moving its images and recency",
+    )
+    tag.add_argument(
+        "--delete",
+        metavar="NAME",
+        help="delete NAME and all its memberships",
+    )
+    tag.add_argument("name", metavar="NAME", nargs="?")
+    tag.add_argument("paths", metavar="PATH", nargs="*")
 
     untag = commands.add_parser("untag", help="remove a tag from images")
     untag.add_argument("name", metavar="NAME")
@@ -78,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "tags":
                 return command_tags(repository, as_json=args.json)
             if args.command == "tag":
-                return command_tag(repository, args.name, args.paths)
+                return command_tag(repository, args)
             return command_untag(repository, args.name, args.paths)
     except FlowError as error:
         print(error, file=sys.stderr)
@@ -97,11 +109,46 @@ def command_tags(repository: Repository, as_json: bool = False) -> int:
     return 0
 
 
-def command_tag(repository: Repository, name: str, paths: list[str]) -> int:
-    canonical = canonicalize_tag_name(name)
-    images = resolve_image_paths(repository, paths)
+def command_tag(repository: Repository, args: argparse.Namespace) -> int:
+    if args.rename is not None:
+        if args.delete is not None or args.name is not None or args.paths:
+            raise FlowError(
+                "flow tag: --rename cannot be combined with a name, paths, "
+                "or --delete"
+            )
+        return command_rename_tag(repository, *args.rename)
+    if args.delete is not None:
+        if args.name is not None or args.paths:
+            raise FlowError(
+                "flow tag: --delete cannot be combined with a name or paths"
+            )
+        return command_delete_tag(repository, args.delete)
+    if args.name is None:
+        raise FlowError("flow tag: NAME and at least one PATH are required")
+    if not args.paths:
+        raise FlowError("flow tag: at least one PATH is required")
+
+    canonical = canonicalize_tag_name(args.name)
+    images = resolve_image_paths(repository, args.paths)
     repository.tags.apply(canonical, images)
     repository.tags.save(repository.root)
+    return 0
+
+
+def command_rename_tag(repository: Repository, old: str, new: str) -> int:
+    old_name = canonicalize_tag_name(old)
+    new_name = canonicalize_tag_name(new)
+    repository.tags.rename(old_name, new_name)
+    repository.tags.save(repository.root)
+    rename_tag_directories(repository, old_name, new_name)
+    return 0
+
+
+def command_delete_tag(repository: Repository, name: str) -> int:
+    canonical = canonicalize_tag_name(name)
+    repository.tags.delete(canonical)
+    repository.tags.save(repository.root)
+    remove_tag_directories(repository, canonical)
     return 0
 
 

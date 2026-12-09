@@ -56,6 +56,24 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
     return names
 
 
+def rename_tag_directories(repository: Repository, old: str, new: str) -> None:
+    """Move a Tag's rendered directories after its store entry is renamed."""
+    for base in (TAG_VIEW_DIR, RECENT_VIEW_DIR):
+        tag_root = repository.view_root / base
+        source = tag_root / old
+        if not _is_directory(source):
+            continue
+        target = tag_root / new
+        _settle(target, directory=False)
+        source.rename(target)
+
+
+def remove_tag_directories(repository: Repository, name: str) -> None:
+    """Remove a Tag's rendered directories after its store entry is deleted."""
+    for base in (TAG_VIEW_DIR, RECENT_VIEW_DIR):
+        _settle(repository.view_root / base / name, directory=False)
+
+
 def render_view(repository: Repository) -> None:
     """Make the ``t/`` and ``recent/`` trees match the tag store."""
     members = repository.tags.members()

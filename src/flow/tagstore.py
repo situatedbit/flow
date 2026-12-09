@@ -140,6 +140,20 @@ class TagStore:
         removed = set(images)
         tag.images = [image for image in tag.images if image not in removed]
 
+    def rename(self, old: str, new: str) -> None:
+        """Move a Tag to a new name, rejecting a missing source or collision."""
+        if old not in self.tags:
+            raise FlowError(f"No such tag: '{old}'")
+        if new in self.tags:
+            raise FlowError(f"Tag already exists: '{new}'")
+        self.tags[new] = self.tags.pop(old)
+
+    def delete(self, name: str) -> None:
+        """Remove a Tag and all its memberships, rejecting a missing Tag."""
+        if name not in self.tags:
+            raise FlowError(f"No such tag: '{name}'")
+        del self.tags[name]
+
 
 def _applied_at_instant(value: str) -> float:
     """Return an ``applied_at`` string as a UTC timestamp."""
