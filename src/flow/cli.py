@@ -13,6 +13,7 @@ from .errors import FlowError
 from .images import resolve_image_paths
 from .repository import Repository, find_repository, init_repository
 from .tagstore import canonicalize_tag_name
+from .view import render_view
 
 
 class FlowArgumentParser(argparse.ArgumentParser):
@@ -89,6 +90,8 @@ def build_parser() -> argparse.ArgumentParser:
     untag.add_argument("name", metavar="NAME")
     untag.add_argument("paths", metavar="PATH", nargs="+")
 
+    commands.add_parser("sync", help="rebuild and repair the derived view")
+
     return parser
 
 
@@ -104,10 +107,12 @@ def main(argv: list[str] | None = None) -> int:
             repository = init_repository(Path(args.path) if args.path else None)
             print(f"Initialized image repository at {repository.root}")
             return 0
-        if args.command in ("tags", "tag", "untag"):
+        if args.command in ("tags", "tag", "untag", "sync"):
             repository = find_repository(
                 override=Path(args.repo) if args.repo else None
             )
+            if args.command == "sync":
+                return command_sync(repository)
             if args.command == "tags":
                 return command_tags(repository, as_json=args.json)
             if args.command == "tag":
@@ -175,4 +180,13 @@ def command_untag(repository: Repository, name: str, paths: list[str]) -> int:
     images = resolve_image_paths(repository, paths)
     repository.tags.remove(canonical, images)
     repository.tags.save(repository.root)
+    return 0
+
+
+def command_sync(repository: Repository) -> int:
+    report = render_view(repository)
+    for repair in report.repairs:
+        print(repair)
+    for image in report.missing_images:
+        print(f"Missing image: {image}", file=sys.stderr)
     return 0
