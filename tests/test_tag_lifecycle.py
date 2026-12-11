@@ -1,50 +1,19 @@
-import json
-import os
 from pathlib import Path
 
 from conftest import (
+    link_targets,
     make_image,
-    read_json,
+    recent_directory,
+    recent_order,
+    render,
     run_flow,
+    set_recent_tag_count,
+    tag_directory,
     tag_store_data,
     write_tag_store,
 )
 
-from flow.repository import find_repository
 from flow.tagstore import Tag
-from flow.view import render_view
-
-
-def tag_directory(repository: Path, tag: str) -> Path:
-    return repository / ".flow" / "view" / "t" / tag
-
-
-def recent_directory(repository: Path, tag: str) -> Path:
-    return repository / ".flow" / "view" / "recent" / tag
-
-
-def link_targets(directory: Path) -> dict[str, str]:
-    return {
-        entry.name: os.readlink(entry)
-        for entry in directory.iterdir()
-        if entry.is_symlink()
-    }
-
-
-def render(repository: Path) -> None:
-    render_view(find_repository(repository))
-
-
-def recent_order(repository: Path) -> list[str]:
-    found = find_repository(repository)
-    return found.tags.recent(found.config.recent_tag_count)
-
-
-def set_recent_tag_count(repository: Path, count: int) -> None:
-    path = repository / ".flow" / "config.json"
-    config = read_json(path)
-    config["recent_tag_count"] = count
-    path.write_text(json.dumps(config), encoding="utf-8")
 
 
 def tags_of(repository: Path) -> dict:
@@ -226,9 +195,19 @@ def test_lifecycle_modes_reject_extra_arguments_without_changing_the_store(
         repository, "tag", "--rename", "trees", "shrubs", "photo.jpg"
     )
     delete = run_flow(repository, "tag", "--delete", "trees", "photo.jpg")
+    both = run_flow(
+        repository,
+        "tag",
+        "--rename",
+        "trees",
+        "shrubs",
+        "--delete",
+        "trees",
+    )
 
     assert rename.returncode == 1
     assert delete.returncode == 1
+    assert both.returncode == 1
     assert tag_store_data(repository) == before
 
 

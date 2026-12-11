@@ -7,53 +7,22 @@ from pathlib import Path
 import pytest
 
 from conftest import (
+    link_targets,
     make_image,
     read_json,
+    recent_directory,
+    recent_names,
+    recent_order,
+    render,
     run_flow,
+    set_recent_tag_count,
+    tag_directory,
     tag_store_data,
     write_tag_store,
 )
 
-from flow.repository import find_repository
 from flow.tagstore import Tag
-from flow.view import assign_link_names, render_view
-
-
-def tag_directory(repository: Path, tag: str) -> Path:
-    return repository / ".flow" / "view" / "t" / tag
-
-
-def recent_directory(repository: Path, tag: str) -> Path:
-    return repository / ".flow" / "view" / "recent" / tag
-
-
-def recent_names(repository: Path) -> list[str]:
-    root = repository / ".flow" / "view" / "recent"
-    return sorted(entry.name for entry in root.iterdir())
-
-
-def recent_order(repository: Path) -> list[str]:
-    found = find_repository(repository)
-    return found.tags.recent(found.config.recent_tag_count)
-
-
-def set_recent_tag_count(repository: Path, count: int) -> None:
-    path = repository / ".flow" / "config.json"
-    config = read_json(path)
-    config["recent_tag_count"] = count
-    path.write_text(json.dumps(config), encoding="utf-8")
-
-
-def link_targets(directory: Path) -> dict[str, str]:
-    return {
-        entry.name: os.readlink(entry)
-        for entry in directory.iterdir()
-        if entry.is_symlink()
-    }
-
-
-def render(repository: Path) -> None:
-    render_view(find_repository(repository))
+from flow.view import assign_link_names
 
 
 def test_tag_and_untag_do_not_render_the_view(repository: Path) -> None:

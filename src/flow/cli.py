@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from . import __version__
 from .errors import FlowError
@@ -19,6 +20,25 @@ class FlowArgumentParser(argparse.ArgumentParser):
 
     def error(self, message: str) -> None:
         raise FlowError(f"{self.format_usage()}{self.prog}: error: {message}")
+
+
+class RenameRequest(NamedTuple):
+    old: str
+    new: str
+
+
+class RenameAction(argparse.Action):
+    """Turn ``--rename``'s two values into a named request."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: list[str],
+        option_string: str | None = None,
+    ) -> None:
+        old, new = values
+        setattr(namespace, self.dest, RenameRequest(old, new))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,13 +69,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     tag = commands.add_parser("tag", help="apply, rename, or delete a tag")
-    tag.add_argument(
+    tag_modes = tag.add_mutually_exclusive_group()
+    tag_modes.add_argument(
         "--rename",
         nargs=2,
+        action=RenameAction,
         metavar=("OLD", "NEW"),
         help="rename OLD to NEW, moving its images and recency",
     )
-    tag.add_argument(
+    tag_modes.add_argument(
         "--delete",
         metavar="NAME",
         help="delete NAME and all its memberships",
@@ -110,12 +132,11 @@ def command_tags(repository: Repository, as_json: bool = False) -> int:
 
 def command_tag(repository: Repository, args: argparse.Namespace) -> int:
     if args.rename is not None:
-        if args.delete is not None or args.name is not None or args.paths:
+        if args.name is not None or args.paths:
             raise FlowError(
-                "flow tag: --rename cannot be combined with a name, paths, "
-                "or --delete"
+                "flow tag: --rename cannot be combined with a name or paths"
             )
-        return command_rename_tag(repository, *args.rename)
+        return command_rename_tag(repository, args.rename)
     if args.delete is not None:
         if args.name is not None or args.paths:
             raise FlowError(
@@ -134,9 +155,9 @@ def command_tag(repository: Repository, args: argparse.Namespace) -> int:
     return 0
 
 
-def command_rename_tag(repository: Repository, old: str, new: str) -> int:
-    old_name = canonicalize_tag_name(old)
-    new_name = canonicalize_tag_name(new)
+def command_rename_tag(repository: Repository, request: RenameRequest) -> int:
+    old_name = canonicalize_tag_name(request.old)
+    new_name = canonicalize_tag_name(request.new)
     repository.tags.rename(old_name, new_name)
     repository.tags.save(repository.root)
     return 0

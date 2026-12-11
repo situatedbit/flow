@@ -1,11 +1,14 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from flow.repository import find_repository
 from flow.tagstore import TAGS_VERSION, Tag
+from flow.view import render_view
 
 FLOW = Path(sys.executable).with_name("flow")
 
@@ -53,6 +56,43 @@ def repository(tmp_path: Path) -> Path:
 
 def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def tag_directory(repository: Path, tag: str) -> Path:
+    return find_repository(repository).view_root / "t" / tag
+
+
+def recent_directory(repository: Path, tag: str) -> Path:
+    return find_repository(repository).view_root / "recent" / tag
+
+
+def recent_names(repository: Path) -> list[str]:
+    root = find_repository(repository).view_root / "recent"
+    return sorted(entry.name for entry in root.iterdir())
+
+
+def recent_order(repository: Path) -> list[str]:
+    found = find_repository(repository)
+    return found.tags.recent(found.config.recent_tag_count)
+
+
+def set_recent_tag_count(repository: Path, count: int) -> None:
+    path = repository / ".flow" / "config.json"
+    config = read_json(path)
+    config["recent_tag_count"] = count
+    path.write_text(json.dumps(config), encoding="utf-8")
+
+
+def link_targets(directory: Path) -> dict[str, str]:
+    return {
+        entry.name: os.readlink(entry)
+        for entry in directory.iterdir()
+        if entry.is_symlink()
+    }
+
+
+def render(repository: Path) -> None:
+    render_view(find_repository(repository))
 
 
 def make_image(root: Path, relative: str) -> Path:
