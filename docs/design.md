@@ -82,7 +82,7 @@ External view roots get a `.flow-view` file:
 }
 ```
 
-- `view`: view root. Relative paths resolve against the repository root; absolute paths are allowed. Must not equal the repository root.
+- `view`: view root. Relative paths resolve against the repository root; absolute paths are allowed. Must not equal the repository root or contain it.
 - `recent_tag_count`: number of recently applied tags under `recent/`.
 - `extensions`: the image extensions discovery picks up, matched case-insensitively, without leading dots. `flow init` writes the default list shown above; editing the list changes what counts as an image.
 

@@ -76,11 +76,15 @@ def recent_order(repository: Path) -> list[str]:
     return found.tags.recent(found.config.recent_tag_count)
 
 
-def set_recent_tag_count(repository: Path, count: int) -> None:
-    path = repository / ".flow" / "config.json"
+def set_config(root: Path, **values: object) -> None:
+    path = root / ".flow" / "config.json"
     config = read_json(path)
-    config["recent_tag_count"] = count
+    config.update(values)
     path.write_text(json.dumps(config), encoding="utf-8")
+
+
+def set_recent_tag_count(repository: Path, count: int) -> None:
+    set_config(repository, recent_tag_count=count)
 
 
 def link_targets(directory: Path) -> dict[str, str]:

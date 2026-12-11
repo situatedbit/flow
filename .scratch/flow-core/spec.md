@@ -155,7 +155,7 @@ Config, stored in the repository metadata directory:
 }
 ```
 
-- `view` is resolved against the repository root when relative; absolute is allowed; it must not equal the repository root.
+- `view` is resolved against the repository root when relative; absolute is allowed; it must not equal the repository root or contain it.
 - `extensions` are written without leading dots and matched case-insensitively.
 - `flow init` writes this default; it refuses to run when the metadata directory already exists.
 
