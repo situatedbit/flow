@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .errors import FlowError
@@ -15,6 +16,14 @@ from .repository import Repository, VIEW_POINTER
 TAG_VIEW_DIR = "t"
 RECENT_VIEW_DIR = "recent"
 SIDECARS_DIR = "sidecars"
+
+
+@dataclass
+class ViewReport:
+    """What a sync changed and which memberships it could not display."""
+
+    repairs: list[str] = field(default_factory=list)
+    missing_images: list[str] = field(default_factory=list)
 
 
 def assign_link_names(images: list[str]) -> dict[str, str]:
@@ -58,114 +67,159 @@ def assign_link_names(images: list[str]) -> dict[str, str]:
     return names
 
 
-def render_view(repository: Repository) -> None:
+def render_view(repository: Repository) -> ViewReport:
     """Make the ``t/`` and ``recent/`` trees match the tag store."""
     members = repository.tags.members()
-    discovered = discover_images(repository)
+    auditor = _Auditor(repository, discover_images(repository))
 
-    _render_tag_tree(
-        repository.view_root / TAG_VIEW_DIR,
-        members,
-        discovered,
-        repository.root,
-    )
-
+    auditor.render_tree(TAG_VIEW_DIR, members)
     recent = repository.tags.recent(repository.config.recent_tag_count)
-    _render_tag_tree(
-        repository.view_root / RECENT_VIEW_DIR,
+    auditor.render_tree(
+        RECENT_VIEW_DIR,
         {name: members[name] for name in recent},
-        discovered,
-        repository.root,
+    )
+    auditor.settle_pointer()
+
+    return ViewReport(
+        repairs=auditor.repairs,
+        missing_images=_missing_images(repository, members),
     )
 
-    settle_view_pointer(repository)
 
-
-def settle_view_pointer(repository: Repository) -> None:
-    """Keep the View root's pointer to the repository in the right state."""
-    pointer = repository.view_root / VIEW_POINTER
-    if repository.view_root.is_relative_to(repository.root):
-        if pointer.is_symlink() or pointer.is_file():
-            pointer.unlink()
-        return
-
-    desired = {"repository": str(repository.root)}
-    if pointer.is_file() and not pointer.is_symlink():
-        try:
-            if read_json_object(pointer, "view pointer") == desired:
-                return
-        except FlowError:
-            pass
-    write_json(pointer, desired)
-
-
-def _render_tag_tree(
-    tag_root: Path,
-    members: dict[str, list[str]],
-    discovered: list[str],
-    repository_root: Path,
-) -> None:
-    _settle(tag_root, directory=True)
-
-    for entry in sorted(tag_root.iterdir(), key=lambda path: path.name):
-        if entry.name not in members:
-            _settle(entry, directory=False)
-
-    for name, images in members.items():
-        related = sidecar_images(discovered, images)
-        _render_tag_directory(
-            tag_root / name,
-            images,
-            related,
-            repository_root,
-        )
-
-
-def _render_tag_directory(
-    directory: Path,
-    images: list[str],
-    related: list[str],
-    repository_root: Path,
-) -> None:
-    _settle(directory, directory=True)
-    _render_links(directory, images, repository_root, skip={SIDECARS_DIR})
-
-    sidecars = directory / SIDECARS_DIR
-    if not related:
-        _settle(sidecars, directory=False)
-        return
-
-    _settle(sidecars, directory=True)
-    _render_links(sidecars, related, repository_root)
-
-
-def _render_links(
-    directory: Path,
-    images: list[str],
-    repository_root: Path,
-    *,
-    skip: set[str] | None = None,
-) -> None:
-    skipped = skip or set()
-    desired = {
-        link_name: (repository_root / image).resolve()
-        for image, link_name in assign_link_names(images).items()
+def _missing_images(
+    repository: Repository, members: dict[str, list[str]]
+) -> list[str]:
+    """Return memberships whose image files no longer exist."""
+    root = repository.root
+    missing = {
+        image
+        for images in members.values()
+        for image in images
+        if not (root / image).is_file()
     }
+    return sorted(missing)
 
-    for entry in sorted(directory.iterdir(), key=lambda path: path.name):
-        if entry.name in skipped:
-            continue
-        target = desired.pop(entry.name, None)
-        if target is None:
-            _settle(entry, directory=False)
-            continue
-        if entry.is_symlink() and os.readlink(entry) == str(target):
-            continue
-        _settle(entry, directory=False)
-        entry.symlink_to(target)
 
-    for link_name, target in sorted(desired.items()):
-        (directory / link_name).symlink_to(target)
+class _Auditor:
+    """Reconcile the view with the tag store, recording each repair."""
+
+    def __init__(self, repository: Repository, discovered: list[str]) -> None:
+        self.view_root = repository.view_root
+        self.repository_root = repository.root
+        self.discovered = discovered
+        self.repairs: list[str] = []
+
+    def render_tree(self, name: str, members: dict[str, list[str]]) -> None:
+        tag_root = self.view_root / name
+        self.ensure_directory(tag_root)
+
+        for entry in sorted(tag_root.iterdir(), key=lambda path: path.name):
+            if entry.name not in members:
+                self.remove(entry)
+
+        for tag_name, images in members.items():
+            related = sidecar_images(self.discovered, images)
+            self.render_tag_directory(tag_root / tag_name, images, related)
+
+    def render_tag_directory(
+        self,
+        directory: Path,
+        images: list[str],
+        related: list[str],
+    ) -> None:
+        self.ensure_directory(directory)
+        self.render_links(directory, images, skip={SIDECARS_DIR})
+
+        sidecars = directory / SIDECARS_DIR
+        if not related:
+            self.remove(sidecars)
+            return
+
+        self.ensure_directory(sidecars)
+        self.render_links(sidecars, related)
+
+    def render_links(
+        self,
+        directory: Path,
+        images: list[str],
+        *,
+        skip: set[str] | None = None,
+    ) -> None:
+        skipped = skip or set()
+        # Missing images are reported, never linked: they are not displayed,
+        # so they take no part in collision naming and their links are
+        # removed as dangling.
+        present = [
+            image
+            for image in images
+            if (self.repository_root / image).is_file()
+        ]
+        desired: dict[str, Path] = {
+            link_name: (self.repository_root / image).resolve()
+            for image, link_name in assign_link_names(present).items()
+        }
+
+        for entry in sorted(directory.iterdir(), key=lambda path: path.name):
+            if entry.name in skipped:
+                continue
+            target = desired.pop(entry.name, None)
+            if target is None:
+                self.remove(entry)
+                continue
+            if entry.is_symlink() and os.readlink(entry) == str(target):
+                continue
+            self._remove(entry)
+            entry.symlink_to(target)
+            self.repairs.append(f"repaired link {self.name(entry)}")
+
+        for link_name, target in sorted(desired.items()):
+            link = directory / link_name
+            link.symlink_to(target)
+            self.repairs.append(f"created link {self.name(link)}")
+
+    def settle_pointer(self) -> None:
+        """Keep the View root's pointer to the repository in the right state."""
+        pointer = self.view_root / VIEW_POINTER
+        if self.view_root.is_relative_to(self.repository_root):
+            if pointer.is_symlink() or pointer.is_file():
+                self.remove(pointer)
+            return
+
+        desired = {"repository": str(self.repository_root)}
+        if pointer.is_file() and not pointer.is_symlink():
+            try:
+                if read_json_object(pointer, "view pointer") == desired:
+                    return
+            except FlowError:
+                pass
+        write_json(pointer, desired)
+        self.repairs.append(f"restored pointer {self.name(pointer)}")
+
+    def ensure_directory(self, path: Path) -> None:
+        if _is_directory(path):
+            return
+        if _exists(path):
+            self._remove(path)
+        path.mkdir(parents=True, exist_ok=True)
+        self.repairs.append(f"created directory {self.name(path)}")
+
+    def remove(self, path: Path) -> None:
+        if not _exists(path):
+            return
+        self._remove(path)
+        self.repairs.append(f"removed {self.name(path)}")
+
+    def _remove(self, path: Path) -> None:
+        if _is_directory(path):
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+    def name(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.view_root).as_posix()
+        except ValueError:
+            return str(path)
 
 
 def _split_for_suffix(image: str, name: str) -> tuple[str, str]:
@@ -175,25 +229,10 @@ def _split_for_suffix(image: str, name: str) -> tuple[str, str]:
     return name[: -len(extension)], extension
 
 
-def _settle(path: Path, *, directory: bool) -> None:
-    """Ensure ``path`` is a directory, or remove it when it is not wanted."""
-    if directory:
-        if _is_directory(path):
-            return
-        if path.exists() or path.is_symlink():
-            _remove(path)
-        path.mkdir(parents=True, exist_ok=True)
-        return
-    if path.exists() or path.is_symlink():
-        _remove(path)
-
-
 def _is_directory(path: Path) -> bool:
     return not path.is_symlink() and path.is_dir()
 
 
-def _remove(path: Path) -> None:
-    if _is_directory(path):
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+def _exists(path: Path) -> bool:
+    """Return whether ``path`` occupies its name, dangling symlink included."""
+    return path.exists() or path.is_symlink()

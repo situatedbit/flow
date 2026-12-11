@@ -130,7 +130,7 @@ Canonical name is the identity:
 
 An image is identified by its repository-relative real path. Any argument path is resolved with `realpath`; if the resolved path is inside the repository, the image is the resolved path. This allows tagging through links in the derived view.
 
-Discovery matches the final dot-separated extension against the `extensions` list from `.flow/config.json`, case-insensitively. A multi-part name therefore matches on its last extension: `a.foo.jpg` is discovered because `jpg` is configured. Files whose extension is not in the list are not images and are never tagged, linked, or treated as sidecars.
+Discovery matches the final dot-separated extension against the `extensions` list from `.flow/config.json`, case-insensitively. A multi-part name therefore matches on its last extension: `a.foo.jpg` is discovered because `jpg` is configured. Files whose extension is not in the list are not discovered, cannot be newly tagged, and are not treated as sidecars. An image that was already tagged remains tagged and keeps its view link when its extension is later removed from the list.
 
 Hidden files and directories are skipped, as are `.flow/` and the view root when inside the repository.
 
