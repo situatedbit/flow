@@ -6,9 +6,11 @@ import os
 import shutil
 from pathlib import Path
 
+from .errors import FlowError
 from .filenames import basename, sidecar_images, split_extension
 from .images import discover_images
-from .repository import Repository
+from .jsonio import read_json_object, write_json
+from .repository import Repository, VIEW_POINTER
 
 TAG_VIEW_DIR = "t"
 RECENT_VIEW_DIR = "recent"
@@ -75,6 +77,26 @@ def render_view(repository: Repository) -> None:
         discovered,
         repository.root,
     )
+
+    settle_view_pointer(repository)
+
+
+def settle_view_pointer(repository: Repository) -> None:
+    """Keep the View root's pointer to the repository in the right state."""
+    pointer = repository.view_root / VIEW_POINTER
+    if repository.view_root.is_relative_to(repository.root):
+        if pointer.is_symlink() or pointer.is_file():
+            pointer.unlink()
+        return
+
+    desired = {"repository": str(repository.root)}
+    if pointer.is_file() and not pointer.is_symlink():
+        try:
+            if read_json_object(pointer, "view pointer") == desired:
+                return
+        except FlowError:
+            pass
+    write_json(pointer, desired)
 
 
 def _render_tag_tree(

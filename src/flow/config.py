@@ -96,8 +96,14 @@ class Config:
             normalized.append(value)
 
         config = replace(self, extensions=tuple(normalized))
-        if config.resolved_view(repository_root) == Path(repository_root).resolve():
+        view = config.resolved_view(repository_root)
+        root = Path(repository_root).resolve()
+        if view == root:
             raise FlowError("Configuration 'view' must not be the repository root.")
+        if root.is_relative_to(view):
+            raise FlowError(
+                "Configuration 'view' must not be a parent of the repository root."
+            )
         return config
 
     def resolved_view(self, repository_root: Path) -> Path:
